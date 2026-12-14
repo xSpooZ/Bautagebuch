@@ -54,6 +54,8 @@ dependencies:
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.1
   archive: ^4.7.1
+  pdf: ^3.13.1
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
@@ -71,6 +73,8 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  assets:
+    - assets/fonts/
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

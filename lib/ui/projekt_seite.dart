@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/ablage.dart';
 import '../data/models.dart';
+import '../bericht/bericht_dialog.dart';
 import '../data/projekt_store.dart';
 import 'dialoge.dart';
 import 'grundriss_import.dart';
@@ -122,7 +123,17 @@ class _ProjektSeiteState extends State<ProjektSeite> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.projekt.name)),
+      appBar: AppBar(
+        title: Text(widget.projekt.name),
+        actions: [
+          if (_store != null)
+            IconButton(
+              tooltip: 'PDF-Bericht',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => berichtErstellen(context, _store!, widget.ablage.schlagworte),
+            ),
+        ],
+      ),
       floatingActionButton: _store == null
           ? null
           : Column(

@@ -53,3 +53,10 @@ Unter Einstellungen → „Abgleich mehrerer PCs und Foto-Ablage“ (nur am PC):
   Nicht die Ablage selbst (`Dokumente\Bautagebuch`) in Drive legen.
 - **Foto-Export**: lesbare Kopie aller Fotos in `Bautagebuch-Fotos\<Projekt>\<Plan>\Pin 012 – Gewerk – Datum.jpg`.
   Der Ordner wird gespiegelt, also nichts von Hand darin ablegen.
+
+## PDF-Bericht
+
+Im Projekt oben rechts auf das PDF-Symbol tippen, Pläne auswählen, „Erstellen“. Der Bericht enthält
+ein Deckblatt, je Plan eine Seite mit den nummerierten Pins (Farbe = Zustand, Kegel = Blickrichtung)
+und danach je Pin Schlagworte, Blickrichtung, Notiz und Fotos. Am PC wird gespeichert und geöffnet,
+am Handy kann man teilen/öffnen oder speichern. Schrift: Liberation Sans (SIL Open Font License).
