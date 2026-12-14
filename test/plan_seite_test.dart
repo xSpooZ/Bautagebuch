@@ -12,6 +12,25 @@ import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+/// Wartet, bis echte Datei- und Datenbankarbeit fertig ist und [finder] etwas findet.
+Future<void> warteAuf(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 100; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  fail('Zeitüberschreitung beim Warten auf $finder');
+}
+
+Future<void> warteBisWeg(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 100; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    if (finder.evaluate().isEmpty) return;
+  }
+  fail('Zeitüberschreitung: $finder verschwindet nicht');
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -56,9 +75,7 @@ void main() {
     expect(find.text('Neuer Pin an dieser Stelle'), findsOneWidget);
 
     await tester.tap(find.text('Pin ohne Foto setzen'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
-    expect(find.byType(PinSeite), findsOneWidget);
+    await warteAuf(tester, find.byType(PinSeite));
     expect(find.text('Pin 1 · EG'), findsOneWidget);
 
     late List pins;
@@ -71,16 +88,13 @@ void main() {
         scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     await tester.enterText(find.byType(TextField), 'Riss');
     await tester.tap(find.text('Speichern'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
-    expect(find.byType(PinMarker), findsOneWidget);
+    await warteAuf(tester, find.byType(PinMarker));
     await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
     expect(pins.single.notiz, 'Riss');
 
     // Bestehenden Pin öffnen, Notiz ändern, Abbrechen: Änderung wird verworfen.
     await tester.tapAt(tester.getCenter(find.byType(PinMarker)));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
+    await warteAuf(tester, find.byType(PinSeite));
     await tester.scrollUntilVisible(find.byType(TextField), 200,
         scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     await tester.enterText(find.byType(TextField), 'Anders');
@@ -88,8 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Änderungen verwerfen?'), findsOneWidget);
     await tester.tap(find.text('Verwerfen'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
+    await warteBisWeg(tester, find.byType(PinSeite));
     await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
     expect(pins.single.notiz, 'Riss');
 
@@ -97,11 +110,9 @@ void main() {
     await tester.tapAt(Offset(planBereich.left + 700, planBereich.center.dy));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pin ohne Foto setzen'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
+    await warteAuf(tester, find.text('Abbrechen'));
     await tester.tap(find.text('Abbrechen'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
+    await warteBisWeg(tester, find.byType(PinSeite));
     await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
     expect(pins.length, 1);
 
