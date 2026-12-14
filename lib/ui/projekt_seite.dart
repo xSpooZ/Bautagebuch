@@ -64,6 +64,11 @@ class _ProjektSeiteState extends State<ProjektSeite> {
     if (mounted) await _planImportieren(geschoss);
   }
 
+  Future<void> _massenImport() async {
+    await grundrisseMassenImport(context, _store!);
+    await _laden();
+  }
+
   Future<void> _planImportieren(Geschoss geschoss) async {
     final neu = await grundrissImportieren(context, _store!, geschoss);
     await _laden();
@@ -98,10 +103,24 @@ class _ProjektSeiteState extends State<ProjektSeite> {
       appBar: AppBar(title: Text(widget.projekt.name)),
       floatingActionButton: _store == null
           ? null
-          : FloatingActionButton.extended(
-              onPressed: _neu,
-              icon: const Icon(Icons.add),
-              label: const Text('Geschoss'),
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                FloatingActionButton.small(
+                  heroTag: 'leer',
+                  tooltip: 'Geschoss ohne Grundriss anlegen',
+                  onPressed: _neu,
+                  child: const Icon(Icons.add),
+                ),
+                const SizedBox(height: 12),
+                FloatingActionButton.extended(
+                  heroTag: 'import',
+                  onPressed: _massenImport,
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Grundrisse importieren'),
+                ),
+              ],
             ),
       body: _inhalt(),
     );
@@ -116,7 +135,8 @@ class _ProjektSeiteState extends State<ProjektSeite> {
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'Noch keine Geschosse.\nFüge ein Geschoss hinzu und importiere den Grundriss als Bild oder PDF.',
+            'Noch keine Geschosse.\nMit „Grundrisse importieren“ kannst du mehrere Pläne (Bild oder PDF) auf einmal auswählen. '
+            'Jeder Plan wird ein Geschoss mit dem Dateinamen als Namen.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -140,6 +160,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
           title: Text(g.name),
           subtitle: Text(g.hatPlan ? 'Grundriss ${g.planBreite} × ${g.planHoehe} px' : 'Noch kein Grundriss'),
           onTap: () => g.hatPlan ? _planOeffnen(g) : _planImportieren(g),
+          onLongPress: () => _umbenennen(g),
           trailing: PopupMenuButton<String>(
             onSelected: (aktion) {
               switch (aktion) {

@@ -109,3 +109,80 @@ Future<T?> _mitLadeanzeige<T>(BuildContext context, Future<T> Function() arbeit)
     return null;
   }
 }
+
+/// Name für ein Geschoss aus dem Dateinamen: ohne Endung, Unterstriche als Leerzeichen.
+String geschossNameAusDatei(String dateiname, {int? seite, int seiten = 1}) {
+  var name = dateiname;
+  final punkt = name.lastIndexOf('.');
+  if (punkt > 0) name = name.substring(0, punkt);
+  name = name.replaceAll('_', ' ').trim();
+  if (name.isEmpty) name = 'Grundriss';
+  return seiten > 1 && seite != null ? '$name (Seite $seite)' : name;
+}
+
+/// Mehrere Grundriss-Dateien auf einmal importieren. Jede Datei (bei PDFs jede Seite)
+/// wird ein neues Geschoss mit dem Dateinamen als Namen. Gibt die Anzahl neuer Geschosse zurück.
+Future<int> grundrisseMassenImport(BuildContext context, ProjektStore store) async {
+  final dateien = await FilePicker.pickFiles(
+    dialogTitle: 'Grundrisse auswählen (mehrere möglich)',
+    type: FileType.custom,
+    allowedExtensions: PlanImport.alleEndungen,
+  );
+  if (dateien.isEmpty || !context.mounted) return 0;
+
+  final status = ValueNotifier<String>('Grundriss 1 von ${dateien.length} …');
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 24),
+            Expanded(child: ValueListenableBuilder<String>(valueListenable: status, builder: (_, t, _) => Text(t))),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  var anzahl = 0;
+  final fehler = <String>[];
+  for (var i = 0; i < dateien.length; i++) {
+    final datei = dateien[i];
+    status.value = 'Grundriss ${i + 1} von ${dateien.length}: ${datei.name}';
+    try {
+      final bytes = await datei.readAsBytes();
+      if (PlanImport.istPdf(datei.name)) {
+        final seiten = await PlanImport.pdfSeitenzahl(bytes);
+        for (var s = 1; s <= seiten; s++) {
+          if (seiten > 1) status.value = 'Grundriss ${i + 1} von ${dateien.length}: ${datei.name}, Seite $s/$seiten';
+          final plan = await PlanImport.ausPdf(bytes, seite: s);
+          final g = await store.geschossAnlegen(geschossNameAusDatei(datei.name, seite: s, seiten: seiten));
+          await store.planSpeichern(g.id, bytes: plan.bytes, endung: plan.endung, breite: plan.breite, hoehe: plan.hoehe);
+          anzahl++;
+        }
+      } else {
+        final plan = await PlanImport.ausBild(bytes, datei.name);
+        final g = await store.geschossAnlegen(geschossNameAusDatei(datei.name));
+        await store.planSpeichern(g.id, bytes: plan.bytes, endung: plan.endung, breite: plan.breite, hoehe: plan.hoehe);
+        anzahl++;
+      }
+    } catch (e) {
+      fehler.add(datei.name);
+    }
+  }
+
+  if (context.mounted) {
+    Navigator.of(context, rootNavigator: true).pop();
+    meldung(
+      context,
+      '$anzahl Grundriss(e) importiert. Umbenennen: Geschoss lange drücken oder ⋮ → Umbenennen.'
+      '${fehler.isEmpty ? '' : ' Nicht lesbar: ${fehler.join(', ')}'}',
+    );
+  }
+  status.dispose();
+  return anzahl;
+}
