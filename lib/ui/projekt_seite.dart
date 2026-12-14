@@ -1,0 +1,164 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../data/ablage.dart';
+import '../data/models.dart';
+import '../data/projekt_store.dart';
+import 'dialoge.dart';
+import 'grundriss_import.dart';
+import 'plan_seite.dart';
+
+/// Zeigt die Geschosse eines Projekts.
+class ProjektSeite extends StatefulWidget {
+  const ProjektSeite({super.key, required this.ablage, required this.projekt});
+
+  final Ablage ablage;
+  final ProjektInfo projekt;
+
+  @override
+  State<ProjektSeite> createState() => _ProjektSeiteState();
+}
+
+class _ProjektSeiteState extends State<ProjektSeite> {
+  ProjektStore? _store;
+  List<Geschoss>? _geschosse;
+  Object? _fehler;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      _store = await widget.ablage.oeffnen(widget.projekt);
+      await _laden();
+    } catch (e) {
+      setState(() => _fehler = e);
+    }
+  }
+
+  Future<void> _laden() async {
+    final liste = await _store!.geschosse();
+    if (mounted) setState(() => _geschosse = liste);
+  }
+
+  @override
+  void dispose() {
+    _store?.schliessen();
+    super.dispose();
+  }
+
+  Future<void> _neu() async {
+    final werte = await texteAbfragen(
+      context,
+      titel: 'Geschoss hinzufügen',
+      felder: const ['Name, z. B. Erdgeschoss, 1. OG, Keller'],
+      bestaetigen: 'Hinzufügen',
+    );
+    if (werte == null || !mounted) return;
+    final geschoss = await _store!.geschossAnlegen(werte[0]);
+    await _laden();
+    if (mounted) await _planImportieren(geschoss);
+  }
+
+  Future<void> _planImportieren(Geschoss geschoss) async {
+    final neu = await grundrissImportieren(context, _store!, geschoss);
+    await _laden();
+    if (neu != null && mounted) await _planOeffnen(neu);
+  }
+
+  Future<void> _planOeffnen(Geschoss geschoss) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => PlanSeite(store: _store!, geschoss: geschoss)),
+    );
+    await _laden();
+  }
+
+  Future<void> _umbenennen(Geschoss geschoss) async {
+    final werte = await texteAbfragen(context, titel: 'Geschoss umbenennen', felder: const ['Name'], startwerte: [geschoss.name]);
+    if (werte == null) return;
+    await _store!.geschossUmbenennen(geschoss.id, werte[0]);
+    await _laden();
+  }
+
+  Future<void> _loeschen(Geschoss geschoss) async {
+    final ok = await bestaetigen(context, titel: 'Geschoss löschen?', text: '„${geschoss.name}“ wird aus dem Projekt entfernt.');
+    if (!ok) return;
+    await _store!.geschossLoeschen(geschoss.id);
+    await _laden();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.projekt.name)),
+      floatingActionButton: _store == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _neu,
+              icon: const Icon(Icons.add),
+              label: const Text('Geschoss'),
+            ),
+      body: _inhalt(),
+    );
+  }
+
+  Widget _inhalt() {
+    if (_fehler != null) return Center(child: Text('Projekt konnte nicht geöffnet werden: $_fehler'));
+    final liste = _geschosse;
+    if (liste == null) return const Center(child: CircularProgressIndicator());
+    if (liste.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Text(
+            'Noch keine Geschosse.\nFüge ein Geschoss hinzu und importiere den Grundriss als Bild oder PDF.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.only(bottom: 96),
+      itemCount: liste.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (context, i) {
+        final g = liste[i];
+        return ListTile(
+          minVerticalPadding: 12,
+          leading: SizedBox(
+            width: 72,
+            height: 56,
+            child: g.hatPlan
+                ? Image.file(File(_store!.planPfad(g)), fit: BoxFit.contain, cacheWidth: 200)
+                : const Icon(Icons.map_outlined, size: 36),
+          ),
+          title: Text(g.name),
+          subtitle: Text(g.hatPlan ? 'Grundriss ${g.planBreite} × ${g.planHoehe} px' : 'Noch kein Grundriss'),
+          onTap: () => g.hatPlan ? _planOeffnen(g) : _planImportieren(g),
+          trailing: PopupMenuButton<String>(
+            onSelected: (aktion) {
+              switch (aktion) {
+                case 'plan':
+                  _planImportieren(g);
+                case 'umbenennen':
+                  _umbenennen(g);
+                case 'loeschen':
+                  _loeschen(g);
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'plan', child: Text(g.hatPlan ? 'Grundriss ersetzen' : 'Grundriss importieren')),
+              const PopupMenuItem(value: 'umbenennen', child: Text('Umbenennen')),
+              const PopupMenuItem(value: 'loeschen', child: Text('Löschen')),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

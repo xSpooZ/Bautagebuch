@@ -1,0 +1,31 @@
+# Bautagebuch
+
+Eigene App für Bestandsaufnahme und Baudokumentation: Fotos werden mit Standort und
+Blickrichtung auf dem Grundriss verortet. Läuft auf Android und Windows, komplett offline,
+Abgleich zwischen Handy und PC per WLAN (ab Etappe 4).
+
+## Herunterladen
+
+Unter **Releases → „Neueste Version“** liegen nach jedem Build:
+
+- `Bautagebuch-Android.apk`: aufs Handy laden, antippen, Installation aus dieser Quelle erlauben.
+- `Bautagebuch-Windows.zip`: entpacken, `bautagebuch.exe` starten. Beim ersten Start zeigt
+  Windows SmartScreen eine Warnung („Weitere Informationen“ → „Trotzdem ausführen“).
+
+Projektdaten liegen auf Windows unter `Dokumente\Bautagebuch`, auf Android im App-Speicher.
+
+## Stand
+
+| Etappe | Inhalt | Status |
+| --- | --- | --- |
+| 1 | Projekte, Geschosse, Grundriss-Import (Bild/PDF), Zoomen | fertig |
+| 2 | Fotos verorten: Foto, Antippen, Blickrichtung, Notiz, Drag & Drop am PC | offen |
+| 3 | Schlagworte, Pins nach Zustand einfärben, Filter | offen |
+| 4 | WLAN-Abgleich Handy ↔ PC | offen |
+| 5 | PDF-Bericht | offen |
+| 6 | Backup | offen |
+
+## Entwicklung
+
+Flutter 3.50 (Dart 3.14). `flutter test` führt die Tests aus.
+Die Builds laufen über GitHub Actions (`.github/workflows/build.yml`).
