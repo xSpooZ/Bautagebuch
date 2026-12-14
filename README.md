@@ -19,7 +19,7 @@ Projektdaten liegen auf Windows unter `Dokumente\Bautagebuch`, auf Android im Ap
 | Etappe | Inhalt | Status |
 | --- | --- | --- |
 | 1 | Projekte, Geschosse, Grundriss-Import (Bild/PDF), Zoomen | fertig |
-| 2 | Fotos verorten: Foto, Antippen, Blickrichtung, Notiz, Drag & Drop am PC | offen |
+| 2 | Fotos verorten: Foto, Antippen, Blickrichtung, Notiz, Drag & Drop am PC | fertig |
 | 3 | Schlagworte, Pins nach Zustand einfärben, Filter | offen |
 | 4 | WLAN-Abgleich Handy ↔ PC | offen |
 | 5 | PDF-Bericht | offen |

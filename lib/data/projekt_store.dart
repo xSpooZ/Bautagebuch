@@ -7,6 +7,7 @@ import 'package:sqflite_common/utils/utils.dart' show firstIntValue;
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:uuid/uuid.dart';
 
+import 'foto_verarbeitung.dart';
 import 'models.dart';
 
 /// Zugriff auf einen Projektordner.
@@ -26,7 +27,7 @@ class ProjektStore {
   ProjektStore._(this.ordner, this._db, this._geraetId);
 
   static const dbName = 'projekt.db';
-  static const _schemaVersion = 1;
+  static const _schemaVersion = 2;
 
   /// Kann in Tests durch `databaseFactoryFfi` ersetzt werden.
   static DatabaseFactory? factoryOverride;
@@ -36,13 +37,19 @@ class ProjektStore {
   final String _geraetId;
 
   String get grundrisseOrdner => p.join(ordner, 'grundrisse');
+  String get fotosOrdner => p.join(ordner, 'fotos');
+  String get vorschauOrdner => p.join(ordner, 'vorschau');
 
   static DatabaseFactory get _factory => factoryOverride ?? sqflite.databaseFactory;
 
   static Future<ProjektStore> oeffnen(String ordner, String geraetId) async {
     final db = await _factory.openDatabase(
       p.join(ordner, dbName),
-      options: OpenDatabaseOptions(version: _schemaVersion, onCreate: _schemaAnlegen),
+      options: OpenDatabaseOptions(
+        version: _schemaVersion,
+        onCreate: _schemaAnlegen,
+        onUpgrade: _schemaAktualisieren,
+      ),
     );
     return ProjektStore._(ordner, db, geraetId);
   }
@@ -93,6 +100,27 @@ class ProjektStore {
         geaendert_von TEXT NOT NULL,
         geloescht INTEGER NOT NULL DEFAULT 0
       )''');
+    await _schemaV2(db);
+  }
+
+  static Future<void> _schemaAktualisieren(Database db, int alt, int neu) async {
+    if (alt < 2) await _schemaV2(db);
+  }
+
+  /// Etappe 2: Pins und Fotos.
+  static Future<void> _schemaV2(Database db) async {
+    await db.execute('CREATE TABLE pins ('
+        'id TEXT PRIMARY KEY, geschoss_id TEXT NOT NULL, nummer INTEGER NOT NULL, '
+        'x REAL NOT NULL, y REAL NOT NULL, richtung REAL, notiz TEXT NOT NULL DEFAULT \'\', '
+        'erstellt_am TEXT NOT NULL, geaendert_am TEXT NOT NULL, geaendert_von TEXT NOT NULL, '
+        'geloescht INTEGER NOT NULL DEFAULT 0)');
+    await db.execute('CREATE TABLE fotos ('
+        'id TEXT PRIMARY KEY, pin_id TEXT NOT NULL, datei TEXT NOT NULL, '
+        'aufgenommen_am TEXT NOT NULL, sortierung INTEGER NOT NULL, '
+        'geaendert_am TEXT NOT NULL, geaendert_von TEXT NOT NULL, '
+        'geloescht INTEGER NOT NULL DEFAULT 0)');
+    await db.execute('CREATE INDEX pins_geschoss ON pins (geschoss_id)');
+    await db.execute('CREATE INDEX fotos_pin ON fotos (pin_id)');
   }
 
   static String _jetzt() => DateTime.now().toUtc().toIso8601String();
@@ -198,4 +226,112 @@ class ProjektStore {
   }
 
   String planPfad(Geschoss g) => p.join(grundrisseOrdner, g.planDatei!);
+
+  // -------------------------------------------------------------------- Pins
+
+  Map<String, Object?> _stempel() => {'geaendert_am': _jetzt(), 'geaendert_von': _geraetId};
+
+  Future<List<Pin>> pins(String geschossId) async {
+    final zeilen = await _db.query('pins',
+        where: 'geschoss_id = ? AND geloescht = 0', whereArgs: [geschossId], orderBy: 'nummer');
+    return zeilen.map(Pin.ausZeile).toList();
+  }
+
+  Future<Pin?> pin(String id) async {
+    final zeilen = await _db.query('pins', where: 'id = ?', whereArgs: [id]);
+    return zeilen.isEmpty ? null : Pin.ausZeile(zeilen.first);
+  }
+
+  Future<Pin> pinAnlegen(String geschossId, {required double x, required double y}) async {
+    final max = firstIntValue(await _db.rawQuery('SELECT MAX(nummer) FROM pins')) ?? 0;
+    final id = const Uuid().v4();
+    await _db.insert('pins', {
+      'id': id,
+      'geschoss_id': geschossId,
+      'nummer': max + 1,
+      'x': x.clamp(0.0, 1.0),
+      'y': y.clamp(0.0, 1.0),
+      'erstellt_am': _jetzt(),
+      ..._stempel(),
+    });
+    return (await pin(id))!;
+  }
+
+  Future<void> _pinAendern(String id, Map<String, Object?> werte) =>
+      _db.update('pins', {...werte, ..._stempel()}, where: 'id = ?', whereArgs: [id]);
+
+  Future<void> pinVerschieben(String id, double x, double y) =>
+      _pinAendern(id, {'x': x.clamp(0.0, 1.0), 'y': y.clamp(0.0, 1.0)});
+
+  /// [grad] null entfernt die Blickrichtung.
+  Future<void> pinRichtung(String id, double? grad) =>
+      _pinAendern(id, {'richtung': grad == null ? null : grad % 360});
+
+  Future<void> pinNotiz(String id, String notiz) => _pinAendern(id, {'notiz': notiz});
+
+  Future<void> pinLoeschen(String id) async {
+    await _db.transaction((tx) async {
+      await tx.update('pins', {'geloescht': 1, ..._stempel()}, where: 'id = ?', whereArgs: [id]);
+      await tx.update('fotos', {'geloescht': 1, ..._stempel()}, where: 'pin_id = ?', whereArgs: [id]);
+    });
+  }
+
+  // ------------------------------------------------------------------- Fotos
+
+  Future<List<Foto>> fotos(String pinId) async {
+    final zeilen = await _db.query('fotos',
+        where: 'pin_id = ? AND geloescht = 0', whereArgs: [pinId], orderBy: 'sortierung, aufgenommen_am');
+    return zeilen.map(Foto.ausZeile).toList();
+  }
+
+  /// Anzahl Fotos je Pin eines Geschosses.
+  Future<Map<String, int>> fotoAnzahl(String geschossId) async {
+    final zeilen = await _db.rawQuery(
+      'SELECT f.pin_id AS pin_id, COUNT(*) AS anzahl FROM fotos f '
+      'JOIN pins p ON p.id = f.pin_id '
+      'WHERE p.geschoss_id = ? AND f.geloescht = 0 AND p.geloescht = 0 '
+      'GROUP BY f.pin_id',
+      [geschossId],
+    );
+    return {for (final z in zeilen) z['pin_id'] as String: z['anzahl'] as int};
+  }
+
+  /// Speichert ein Foto zum Pin: Original nach `fotos/`, Vorschau nach `vorschau/`.
+  /// Das Aufnahmedatum kommt aus den EXIF-Daten, sonst aus [ersatzDatum], sonst jetzt.
+  Future<Foto> fotoHinzufuegen(
+    String pinId, {
+    required Uint8List bytes,
+    required String dateiname,
+    DateTime? ersatzDatum,
+  }) async {
+    final verarbeitet = await FotoVerarbeitung.verarbeiten(bytes);
+    final id = const Uuid().v4();
+    var endung = p.extension(dateiname).toLowerCase().replaceFirst('.', '');
+    if (endung.isEmpty) endung = 'jpg';
+    final datei = '$id.$endung';
+    await Directory(fotosOrdner).create(recursive: true);
+    await Directory(vorschauOrdner).create(recursive: true);
+    await File(p.join(fotosOrdner, datei)).writeAsBytes(bytes, flush: true);
+    await File(p.join(vorschauOrdner, '$id.jpg')).writeAsBytes(verarbeitet.vorschauJpg, flush: true);
+    final max = firstIntValue(
+            await _db.rawQuery('SELECT MAX(sortierung) FROM fotos WHERE pin_id = ?', [pinId])) ??
+        0;
+    final aufgenommen = verarbeitet.aufgenommenAm ?? ersatzDatum ?? DateTime.now();
+    await _db.insert('fotos', {
+      'id': id,
+      'pin_id': pinId,
+      'datei': datei,
+      'aufgenommen_am': aufgenommen.toUtc().toIso8601String(),
+      'sortierung': max + 1,
+      ..._stempel(),
+    });
+    final zeilen = await _db.query('fotos', where: 'id = ?', whereArgs: [id]);
+    return Foto.ausZeile(zeilen.first);
+  }
+
+  Future<void> fotoLoeschen(String id) =>
+      _db.update('fotos', {'geloescht': 1, ..._stempel()}, where: 'id = ?', whereArgs: [id]);
+
+  String fotoPfad(Foto f) => p.join(fotosOrdner, f.datei);
+  String vorschauPfad(Foto f) => p.join(vorschauOrdner, '${f.id}.jpg');
 }
