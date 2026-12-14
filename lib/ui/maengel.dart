@@ -4,6 +4,7 @@ import '../data/models.dart';
 import '../data/projekt_store.dart';
 import '../data/schlagworte.dart';
 import 'dialoge.dart';
+import 'ohne_plan_seite.dart';
 import 'pin_seite.dart';
 
 String datumText(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
@@ -279,13 +280,17 @@ class _MaengelUebersichtSeiteState extends State<MaengelUebersichtSeite> {
   }
 
   Future<void> _pinOeffnen(MangelEintrag e) async {
-    await Navigator.push(
+    final aktion = await Navigator.push<PinAktion>(
       context,
-      MaterialPageRoute<void>(
+      MaterialPageRoute<PinAktion>(
         builder: (_) =>
             PinSeite(store: widget.store, pin: e.pin, geschossName: e.plan.name, schlagworte: widget.schlagworte),
       ),
     );
+    if (aktion == PinAktion.aufPlan && mounted) {
+      final pin = await widget.store.pin(e.pin.id);
+      if (pin != null && mounted) await aufPlanSetzen(context, widget.store, widget.schlagworte, pin);
+    }
     await _laden();
   }
 

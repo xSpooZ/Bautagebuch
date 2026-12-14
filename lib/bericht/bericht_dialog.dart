@@ -46,7 +46,10 @@ Future<Uint8List> bildVerkleinernNativ(String pfad, int maxKante) async {
 
 /// Fragt Pläne und Optionen ab, erzeugt den PDF-Bericht und bietet Speichern bzw. Teilen an.
 Future<void> berichtErstellen(BuildContext context, ProjektStore store, Schlagworte schlagworte) async {
-  final plaene = await store.geschosse();
+  final plaene = [
+    ...await store.geschosse(),
+    if ((await store.pins(ProjektStore.ohnePlanId)).isNotEmpty) ProjektStore.ohnePlan,
+  ];
   if (!context.mounted) return;
   if (plaene.isEmpty) {
     meldung(context, 'Das Projekt hat noch keine Pläne.');

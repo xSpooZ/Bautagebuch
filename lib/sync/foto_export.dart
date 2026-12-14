@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../data/ablage.dart';
 import '../data/models.dart';
+import '../data/projekt_store.dart';
 
 /// Legt eine lesbare Kopie aller Fotos in einem frei gewählten Ordner ab:
 ///
@@ -42,7 +43,7 @@ class FotoExport {
       final store = await ablage.oeffnen(projekt);
       try {
         final planNamen = <String>{};
-        for (final plan in await store.geschosse()) {
+        for (final plan in [...await store.geschosse(), ProjektStore.ohnePlan]) {
           final planOrdner = p.join(projektOrdner, _eindeutig(dateiname(plan.name, ersatz: 'Plan'), planNamen));
           if (plan.planDatei != null) {
             soll['plan:${plan.id}'] = (

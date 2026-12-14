@@ -10,6 +10,7 @@ import '../data/projekt_store.dart';
 import 'datei_ausgabe.dart';
 import 'dialoge.dart';
 import 'maengel.dart';
+import 'ohne_plan_seite.dart';
 import 'grundriss_import.dart';
 import 'plan_seite.dart';
 
@@ -26,6 +27,7 @@ class ProjektSeite extends StatefulWidget {
 
 class _ProjektSeiteState extends State<ProjektSeite> {
   ProjektStore? _store;
+  int _ohnePlan = 0;
   List<Geschoss>? _geschosse;
   Object? _fehler;
 
@@ -47,7 +49,13 @@ class _ProjektSeiteState extends State<ProjektSeite> {
 
   Future<void> _laden() async {
     final liste = await _store!.geschosse();
-    if (mounted) setState(() => _geschosse = liste);
+    final ohne = (await _store!.pins(ProjektStore.ohnePlanId)).length;
+    if (mounted) {
+      setState(() {
+        _geschosse = liste;
+        _ohnePlan = ohne;
+      });
+    }
   }
 
   void _neuLaden() {
@@ -193,23 +201,47 @@ class _ProjektSeiteState extends State<ProjektSeite> {
     if (_fehler != null) return Center(child: Text('Projekt konnte nicht geöffnet werden: $_fehler'));
     final liste = _geschosse;
     if (liste == null) return const Center(child: CircularProgressIndicator());
-    if (liste.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text(
-            'Noch keine Pläne.\nMit „Pläne importieren“ kannst du mehrere Grundrisse oder Anlagengrafiken (Bild oder PDF) auf einmal auswählen. '
-            'Jede Datei wird ein Plan mit dem Dateinamen als Namen.',
-            textAlign: TextAlign.center,
+    final ohnePlanKachel = ListTile(
+      minVerticalPadding: 12,
+      leading: const SizedBox(width: 72, height: 56, child: Icon(Icons.inventory_2_outlined, size: 36)),
+      title: Text('Ohne Plan ($_ohnePlan)'),
+      subtitle: const Text('Fotos, Notizen und Mängel ohne feste Stelle'),
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => OhnePlanSeite(
+              store: _store!,
+              schlagworte: widget.ablage.schlagworte,
+              aenderungen: widget.ablage.aenderungen,
+            ),
           ),
-        ),
+        );
+        await _laden();
+      },
+    );
+    if (liste.isEmpty) {
+      return ListView(
+        children: [
+          ohnePlanKachel,
+          const Divider(height: 1),
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Text(
+              'Noch keine Pläne.\nMit „Pläne importieren“ kannst du mehrere Grundrisse oder Anlagengrafiken (Bild oder PDF) auf einmal auswählen. '
+              'Jede Datei wird ein Plan mit dem Dateinamen als Namen.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
       );
     }
     return ListView.separated(
       padding: const EdgeInsets.only(bottom: 96),
-      itemCount: liste.length,
+      itemCount: liste.length + 1,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, i) {
+        if (i == liste.length) return ohnePlanKachel;
         final g = liste[i];
         return ListTile(
           minVerticalPadding: 12,

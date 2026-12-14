@@ -52,7 +52,7 @@ class PdfBericht {
       bold: pw.Font.ttf(schriftFett.buffer.asByteData()),
     );
     final info = await store.info();
-    final alle = {for (final g in await store.geschosse()) g.id: g};
+    final alle = {for (final g in await store.geschosse()) g.id: g, ProjektStore.ohnePlanId: ProjektStore.ohnePlan};
     final plaene = [
       for (final id in o.planIds)
         if (alle[id] != null) alle[id]!,
@@ -119,7 +119,8 @@ class PdfBericht {
     var fotoNr = 0;
     for (final a in abschnitte) {
       fortschritt?.call('Plan „${a.plan.name}“ …');
-      // Planseite.
+      // Planseite (nicht für „Ohne Plan“).
+      final ohne = a.plan.id == ProjektStore.ohnePlanId;
       pw.Widget? planBild;
       var quer = false;
       if (a.plan.planDatei != null && File(store.planPfad(a.plan)).existsSync()) {
@@ -127,25 +128,27 @@ class PdfBericht {
         quer = (bild.width ?? 1) > (bild.height ?? 1);
         planBild = _planMitPins(a.plan, bild, a.pins.map((e) => e.pin).toList());
       }
-      doc.addPage(
-        pw.Page(
-          pageTheme: quer ? seite.copyWith(pageFormat: PdfPageFormat.a4.landscape) : seite,
-          build: (_) => pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _kopf(info.name, a.plan.name),
-              pw.SizedBox(height: 10),
-              pw.Expanded(
-                child: planBild == null
-                    ? pw.Center(
-                        child: pw.Text('Kein Planbild', style: const pw.TextStyle(color: _grau)),
-                      )
-                    : pw.Center(child: planBild),
-              ),
-            ],
+      if (!ohne) {
+        doc.addPage(
+          pw.Page(
+            pageTheme: quer ? seite.copyWith(pageFormat: PdfPageFormat.a4.landscape) : seite,
+            build: (_) => pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                _kopf(info.name, a.plan.name),
+                pw.SizedBox(height: 10),
+                pw.Expanded(
+                  child: planBild == null
+                      ? pw.Center(
+                          child: pw.Text('Kein Planbild', style: const pw.TextStyle(color: _grau)),
+                        )
+                      : pw.Center(child: planBild),
+                ),
+              ],
+            ),
           ),
-        ),
-      );
+        );
+      }
 
       // Pins.
       final inhalt = <pw.Widget>[];

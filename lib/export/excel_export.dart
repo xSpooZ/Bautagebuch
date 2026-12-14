@@ -34,7 +34,7 @@ Future<Uint8List> excelExport(ProjektStore store) async {
     umbrechen: {4, 5},
   );
 
-  for (final plan in await store.geschosse()) {
+  for (final plan in [...await store.geschosse(), ProjektStore.ohnePlan]) {
     final infos = await store.pinInfos(plan.id);
     for (final pin in await store.pins(plan.id)) {
       final liste = await store.maengel(pin.id);
@@ -53,8 +53,13 @@ Future<Uint8List> excelExport(ProjektStore store) async {
         XlsxDatumZeit(pin.erstelltAm),
         liste.where((m) => !m.erledigt).length,
         liste.length,
-        (pin.x * 1000).round() / 10,
-        (pin.y * 1000).round() / 10,
+        if (plan.id == ProjektStore.ohnePlanId) ...[
+          null,
+          null,
+        ] else ...[
+          (pin.x * 1000).round() / 10,
+          (pin.y * 1000).round() / 10,
+        ],
       ]);
       for (final m in liste) {
         maengel.zeile([

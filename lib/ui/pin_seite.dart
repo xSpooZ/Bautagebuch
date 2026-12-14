@@ -13,7 +13,7 @@ import 'format.dart';
 import 'richtung_waehler.dart';
 
 /// Was die Planansicht nach dem Schließen der Pin-Seite tun soll.
-enum PinAktion { verschieben }
+enum PinAktion { verschieben, aufPlan }
 
 /// Details eines Pins: Fotos, Blickrichtung, Notiz.
 class PinSeite extends StatefulWidget {
@@ -157,6 +157,22 @@ class _PinSeiteState extends State<PinSeite> {
     if (mounted) Navigator.pop(context);
   }
 
+  bool get _ohnePlan => _pin.geschossId == ProjektStore.ohnePlanId;
+
+  Future<void> _aufPlan() async {
+    await _uebernehmen();
+    if (mounted) Navigator.pop(context, PinAktion.aufPlan);
+  }
+
+  Future<void> _vomPlanLoesen() async {
+    await _uebernehmen();
+    await widget.store.pinZuordnen(_pin.id, ProjektStore.ohnePlanId);
+    if (mounted) {
+      meldung(context, 'Pin ${_pin.nummer} liegt jetzt unter „Ohne Plan“.');
+      Navigator.pop(context);
+    }
+  }
+
   Future<void> _verschieben() async {
     await _uebernehmen();
     if (mounted) Navigator.pop(context, PinAktion.verschieben);
@@ -192,7 +208,9 @@ class _PinSeiteState extends State<PinSeite> {
     final ok = await bestaetigen(
       context,
       titel: 'Pin ${_pin.nummer} löschen?',
-      text: 'Der Pin und seine ${_fotos.length} Fotos werden aus dem Plan entfernt.',
+      text: _ohnePlan
+          ? 'Der Eintrag und seine ${_fotos.length} Fotos werden entfernt.'
+          : 'Der Pin und seine ${_fotos.length} Fotos werden aus dem Plan entfernt.',
     );
     if (!ok) return;
     await widget.store.pinLoeschen(_pin.id);
@@ -212,10 +230,20 @@ class _PinSeiteState extends State<PinSeite> {
           title: Text('Pin ${_pin.nummer} · ${widget.geschossName}'),
           actions: [
             PopupMenuButton<String>(
-              onSelected: (a) => a == 'verschieben' ? _verschieben() : _loeschen(),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'verschieben', child: Text('Position ändern')),
-                PopupMenuItem(value: 'loeschen', child: Text('Pin löschen')),
+              onSelected: (a) => switch (a) {
+                'verschieben' => _verschieben(),
+                'aufPlan' => _aufPlan(),
+                'loesen' => _vomPlanLoesen(),
+                _ => _loeschen(),
+              },
+              itemBuilder: (_) => [
+                if (_ohnePlan)
+                  const PopupMenuItem(value: 'aufPlan', child: Text('Auf Plan setzen'))
+                else ...[
+                  const PopupMenuItem(value: 'verschieben', child: Text('Position ändern')),
+                  const PopupMenuItem(value: 'loesen', child: Text('Vom Plan lösen (nach „Ohne Plan“)')),
+                ],
+                PopupMenuItem(value: 'loeschen', child: Text(_ohnePlan ? 'Eintrag löschen' : 'Pin löschen')),
               ],
             ),
           ],

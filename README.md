@@ -68,3 +68,10 @@ am Handy kann man teilen/öffnen oder speichern. Schrift: Liberation Sans (SIL O
 - Im Projekt das Listen-Symbol: Übersicht aller Mängel (offen, überfällig, erledigt, alle; Filter nach Zuständigem).
 - Im Projekt das Tabellen-Symbol: Excel-Datei mit Blatt „Pins“ (alle Attribute) und Blatt „Mängel“.
 - Mängel stehen auch im PDF-Bericht und werden beim Abgleich mit übertragen.
+
+## Einträge ohne Plan
+
+Im Projekt unter den Plänen: „Ohne Plan“. Dort landen Fotos, Notizen, Schlagworte und Mängel, die
+zu keinem Plan oder keiner Stelle gehören. Über das Menü eines Eintrags „Auf Plan setzen“ (Plan
+wählen, dann auf die Stelle tippen); umgekehrt bei jedem Pin „Vom Plan lösen“. Einträge ohne Plan
+erscheinen im PDF-Bericht, in Excel, im Foto-Export (Ordner „Ohne Plan“) und im Abgleich.

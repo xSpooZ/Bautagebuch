@@ -24,6 +24,7 @@ class PlanSeite extends StatefulWidget {
     required this.geschoss,
     required this.schlagworte,
     this.aenderungen,
+    this.platzieren,
   });
 
   final ProjektStore store;
@@ -32,6 +33,9 @@ class PlanSeite extends StatefulWidget {
 
   /// Meldet Änderungen durch den Abgleich.
   final Listenable? aenderungen;
+
+  /// Eintrag ohne Plan, der mit dem ersten Antippen hier platziert wird.
+  final Pin? platzieren;
 
   @override
   State<PlanSeite> createState() => _PlanSeiteState();
@@ -48,7 +52,7 @@ class _PlanSeiteState extends State<PlanSeite> {
   List<Pin> get _sichtbar => _pins.where((p) => _filter.passt(p, _infos[p.id])).toList();
 
   /// Pin, der gerade verschoben wird (nächstes Antippen setzt die neue Position).
-  Pin? _verschieben;
+  late Pin? _verschieben = widget.platzieren;
 
   /// Vorläufige Markierung, während gefragt wird, was an diese Stelle soll.
   Offset? _vorschau;
@@ -105,7 +109,11 @@ class _PlanSeiteState extends State<PlanSeite> {
 
     final verschieben = _verschieben;
     if (verschieben != null) {
-      await widget.store.pinVerschieben(verschieben.id, rel.dx, rel.dy);
+      if (verschieben.geschossId == _geschoss.id) {
+        await widget.store.pinVerschieben(verschieben.id, rel.dx, rel.dy);
+      } else {
+        await widget.store.pinZuordnen(verschieben.id, _geschoss.id, x: rel.dx, y: rel.dy);
+      }
       setState(() => _verschieben = null);
       await _laden();
       return;

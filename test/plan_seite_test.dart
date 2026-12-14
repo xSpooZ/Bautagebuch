@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bautagebuch/data/ablage.dart';
+import 'package:bautagebuch/data/models.dart';
 import 'package:bautagebuch/data/projekt_store.dart';
 import 'package:bautagebuch/data/schlagworte.dart';
 import 'package:bautagebuch/ui/format.dart';
@@ -260,6 +261,56 @@ void main() {
     await tester.tap(eintrag);
     await warteAuf(tester, find.byType(PinSeite));
     expect(tester.takeException(), isNull);
+
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await store.schliessen();
+      await tmp.delete(recursive: true);
+    });
+  });
+
+  testWidgets('Eintrag ohne Plan wird mit einem Tippen auf den Plan gesetzt', (tester) async {
+    late Directory tmp;
+    late ProjektStore store;
+    late dynamic geschoss;
+    late Pin eintrag;
+    await tester.runAsync(() async {
+      tmp = await Directory.systemTemp.createTemp('bautagebuch_platz');
+      final ablage = Ablage(tmp.path);
+      await ablage.init();
+      store = await ablage.oeffnen(await ablage.projektAnlegen(name: 'P'));
+      final g = await store.geschossAnlegen('EG');
+      geschoss = await store.planSpeichern(
+        g.id,
+        bytes: Uint8List.fromList(img.encodePng(img.Image(width: 20, height: 10))),
+        endung: 'png',
+        breite: 2000,
+        hoehe: 1000,
+      );
+      eintrag = await store.pinAnlegen(ProjektStore.ohnePlanId, x: 0, y: 0);
+    });
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlanSeite(store: store, geschoss: geschoss, schlagworte: Schlagworte.standard(), platzieren: eintrag),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+    expect(find.textContaining('Tippe auf die neue Position'), findsOneWidget);
+
+    final bereich = tester.getRect(find.byType(InteractiveViewer));
+    await tester.tapAt(Offset(bereich.left + 500, bereich.center.dy));
+    await warteAuf(tester, find.byType(PinMarker));
+
+    late List<Pin> pins;
+    await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
+    expect(pins.single.id, eintrag.id);
+    expect(pins.single.x, closeTo(0.5, 0.02));
 
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpWidget(const SizedBox());

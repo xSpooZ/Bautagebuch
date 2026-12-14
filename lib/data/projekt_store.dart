@@ -305,6 +305,16 @@ class ProjektStore {
   Future<void> _pinAendern(String id, Map<String, Object?> werte) =>
       _db.update('pins', {...werte, ..._stempel()}, where: 'id = ?', whereArgs: [id]);
 
+  /// Plan-ID für Einträge, die keinem Plan und keiner Stelle zugeordnet sind.
+  static const ohnePlanId = '';
+
+  /// Schein-Plan für „Ohne Plan“ (für Anzeige, Bericht, Export).
+  static Geschoss get ohnePlan => Geschoss(id: ohnePlanId, name: 'Ohne Plan', sortierung: 1 << 30);
+
+  /// Ordnet einen Pin einem anderen Plan zu (oder mit [ohnePlanId] keinem).
+  Future<void> pinZuordnen(String id, String geschossId, {double x = 0, double y = 0}) =>
+      _pinAendern(id, {'geschoss_id': geschossId, 'x': x.clamp(0.0, 1.0), 'y': y.clamp(0.0, 1.0)});
+
   Future<void> pinVerschieben(String id, double x, double y) =>
       _pinAendern(id, {'x': x.clamp(0.0, 1.0), 'y': y.clamp(0.0, 1.0)});
 
@@ -413,7 +423,7 @@ class ProjektStore {
 
   /// Alle Mängel des Projekts mit Pin und Plan.
   Future<List<MangelEintrag>> alleMaengel() async {
-    final plaene = {for (final g in await geschosse()) g.id: g};
+    final plaene = {for (final g in await geschosse()) g.id: g, ohnePlanId: ohnePlan};
     final pins = <String, Pin>{};
     for (final g in plaene.values) {
       for (final p in await this.pins(g.id)) {
