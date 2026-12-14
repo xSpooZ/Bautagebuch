@@ -11,9 +11,18 @@ import 'data/projekt_store.dart';
 import 'sync/abgleich_server.dart';
 import 'sync/kopplung.dart';
 import 'ui/projekte_seite.dart';
+import 'update/update_dialog.dart';
+import 'update/windows_update.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Neue Version, gestartet vom Update der alten: nur sich selbst einspielen.
+  if (Platform.isWindows && args.contains(WindowsUpdate.schalter)) {
+    runApp(UpdateInstallierenApp(args: args));
+    return;
+  }
+
   await pdfrxFlutterInitialize();
 
   if (Platform.isWindows || Platform.isLinux) {

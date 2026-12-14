@@ -1,15 +1,14 @@
-import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 /// Automatisches Update unter Windows.
 ///
-/// Ablauf: ZIP herunterladen, ein kleines PowerShell-Skript schreiben und
-/// starten, dann das Programm beenden. Das Skript wartet, bis das Programm
-/// geschlossen ist, entpackt die neue Version über den Programmordner und
-/// startet sie neu. Die Projekte liegen in „Dokumente\Bautagebuch“ und werden
+/// Ablauf: ZIP herunterladen und in einen Arbeitsordner entpacken. Dann die
+/// neue Version von dort mit [schalter] starten und die alte beenden. Die neue
+/// Version kopiert sich über den Programmordner und startet ihn neu. Die Projekte liegen in „Dokumente\Bautagebuch“ und werden
 /// dabei nicht angefasst.
 class WindowsUpdate {
   /// Ordner, in dem die laufende bautagebuch.exe liegt.
@@ -71,80 +70,117 @@ class WindowsUpdate {
     }
   }
 
-  /// Setzt einen Text als PowerShell-Zeichenkette in einfache Anführungszeichen.
-  static String psText(String s) => "'${s.replaceAll("'", "''")}'";
+  /// Kommandozeilen-Schalter, mit dem die neue Version sich selbst einspielt.
+  static const schalter = '--update-installieren';
 
-  /// Erzeugt das Skript, das nach dem Beenden die neue Version einspielt.
-  static String skript({
-    required int prozessId,
-    required String zip,
-    required String programmOrdner,
-    required String exe,
-    required String protokoll,
-  }) =>
-      '''
-\$ErrorActionPreference = 'Stop'
-\$zip = ${psText(zip)}
-\$ziel = ${psText(programmOrdner)}
-\$exe = ${psText(exe)}
-\$log = ${psText(protokoll)}
-try {
-  Wait-Process -Id $prozessId -Timeout 60 -ErrorAction SilentlyContinue
-  Start-Sleep -Milliseconds 800
-  \$tmp = Join-Path \$env:TEMP ('bautagebuch-update-' + [guid]::NewGuid().ToString())
-  Expand-Archive -LiteralPath \$zip -DestinationPath \$tmp -Force
-  \$versuch = 0
-  while (\$true) {
-    try {
-      Copy-Item -Path (Join-Path \$tmp '*') -Destination \$ziel -Recurse -Force
-      break
-    } catch {
-      \$versuch++
-      if (\$versuch -ge 10) { throw }
-      Start-Sleep -Seconds 1
-    }
-  }
-  Remove-Item -LiteralPath \$tmp -Recurse -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath \$zip -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath \$log -Force -ErrorAction SilentlyContinue
-} catch {
-  "\$(Get-Date -Format s) Update fehlgeschlagen: \$_" | Out-File -LiteralPath \$log -Encoding utf8
-}
-Start-Process -FilePath \$exe
-''';
-
-  /// Protokolldatei eines fehlgeschlagenen Updates (liegt neben dem Download).
-  static File protokollDatei(Directory arbeitsOrdner) => File(p.join(arbeitsOrdner.path, 'update-fehler.txt'));
-
-  /// Arbeitsordner für Download und Skript.
+  /// Arbeitsordner für Download und entpackte neue Version.
   static Future<Directory> arbeitsOrdner() async {
     final d = Directory(p.join(Directory.systemTemp.path, 'bautagebuch-update'));
     await d.create(recursive: true);
     return d;
   }
 
-  /// Schreibt das Skript, startet es losgelöst und beendet das Programm.
+  static Directory neuOrdner(Directory arbeit) => Directory(p.join(arbeit.path, 'neu'));
+
+  /// Protokolldatei eines fehlgeschlagenen Updates.
+  static File protokollDatei(Directory arbeit) => File(p.join(arbeit.path, 'update-fehler.txt'));
+
+  /// Entpackt [zip] nach [ziel] (vorher geleert).
+  static Future<void> entpacken(File zip, Directory ziel) async {
+    if (await ziel.exists()) await ziel.delete(recursive: true);
+    await ziel.create(recursive: true);
+    await extractFileToDisk(zip.path, ziel.path);
+  }
+
+  /// Schritt 1 (alte Version): neue Version entpacken, deren Programm mit dem
+  /// Update-Schalter starten und sich selbst beenden.
   static Future<void> einspielenUndNeustarten(File zip, Directory arbeit) async {
-    final ordner = programmOrdner;
-    final skriptDatei = File(p.join(arbeit.path, 'update.ps1'));
-    final text = skript(
-      prozessId: pid,
-      zip: zip.path,
-      programmOrdner: ordner.path,
-      exe: Platform.resolvedExecutable,
-      protokoll: protokollDatei(arbeit).path,
+    final neu = neuOrdner(arbeit);
+    await entpacken(zip, neu);
+    final exe = File(p.join(neu.path, p.basename(Platform.resolvedExecutable)));
+    if (!await exe.exists()) {
+      throw const FileSystemException('Im Download fehlt das Programm');
+    }
+    await Process.start(
+      exe.path,
+      [schalter, programmOrdner.path, '$pid'],
+      workingDirectory: neu.path,
+      mode: ProcessStartMode.detached,
     );
-    // Mit BOM, damit Windows PowerShell Umlaute in Pfaden richtig liest.
-    await skriptDatei.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(text)]);
-    await Process.start('powershell.exe', [
-      '-NoProfile',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-WindowStyle',
-      'Hidden',
-      '-File',
-      skriptDatei.path,
-    ], mode: ProcessStartMode.detached);
     exit(0);
+  }
+
+  /// Schritt 2 (neue Version aus dem Arbeitsordner): wartet, bis die alte
+  /// Version beendet ist, kopiert sich über den Programmordner und startet ihn.
+  static Future<void> installieren(List<String> args, {void Function(String)? status}) async {
+    final ziel = Directory(args[args.indexOf(schalter) + 1]);
+    final quelle = File(Platform.resolvedExecutable).parent;
+    final arbeit = await arbeitsOrdner();
+    try {
+      status?.call('Warte, bis die alte Version beendet ist …');
+      await ordnerKopieren(quelle, ziel, status: status);
+      final protokoll = protokollDatei(arbeit);
+      if (await protokoll.exists()) await protokoll.delete();
+    } catch (e) {
+      await protokollDatei(arbeit).writeAsString('${DateTime.now().toIso8601String()} $e');
+    }
+    await Process.start(
+      p.join(ziel.path, p.basename(Platform.resolvedExecutable)),
+      [],
+      workingDirectory: ziel.path,
+      mode: ProcessStartMode.detached,
+    );
+    exit(0);
+  }
+
+  /// Kopiert alle Dateien aus [quelle] nach [ziel]. Gesperrte Dateien (altes
+  /// Programm läuft noch) werden bis zu [maxWarten] lang erneut versucht.
+  static Future<void> ordnerKopieren(
+    Directory quelle,
+    Directory ziel, {
+    Duration maxWarten = const Duration(seconds: 60),
+    void Function(String)? status,
+  }) async {
+    final dateien = await quelle.list(recursive: true).where((e) => e is File).cast<File>().toList();
+    final ende = DateTime.now().add(maxWarten);
+    var i = 0;
+    for (final datei in dateien) {
+      i++;
+      final rel = p.relative(datei.path, from: quelle.path);
+      final zielDatei = File(p.join(ziel.path, rel));
+      await zielDatei.parent.create(recursive: true);
+      while (true) {
+        try {
+          await datei.copy(zielDatei.path);
+          break;
+        } on FileSystemException {
+          if (DateTime.now().isAfter(ende)) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+      status?.call('Installiere … ${i * 100 ~/ dateien.length} %');
+    }
+  }
+
+  /// Räumt nach einem Update auf und gibt eine Fehlermeldung zurück, falls es scheiterte.
+  static Future<String?> aufraeumen() async {
+    final arbeit = await arbeitsOrdner();
+    String? fehler;
+    final protokoll = protokollDatei(arbeit);
+    if (await protokoll.exists()) {
+      fehler = (await protokoll.readAsString()).trim();
+      await protokoll.delete();
+    }
+    try {
+      final neu = neuOrdner(arbeit);
+      if (await neu.exists()) await neu.delete(recursive: true);
+      for (final f in ['Bautagebuch-Windows.zip', 'update.ps1']) {
+        final d = File(p.join(arbeit.path, f));
+        if (await d.exists()) await d.delete();
+      }
+    } catch (_) {
+      // Noch gesperrt, nächstes Mal.
+    }
+    return fehler;
   }
 }

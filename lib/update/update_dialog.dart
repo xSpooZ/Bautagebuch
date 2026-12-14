@@ -109,11 +109,8 @@ Future<void> _windowsInstallieren(BuildContext context, VerfuegbaresUpdate updat
 Future<void> letztesUpdatePruefen(BuildContext context) async {
   if (!Platform.isWindows) return;
   try {
-    final datei = WindowsUpdate.protokollDatei(await WindowsUpdate.arbeitsOrdner());
-    if (!await datei.exists()) return;
-    final text = (await datei.readAsString()).trim();
-    await datei.delete();
-    if (!context.mounted) return;
+    final text = await WindowsUpdate.aufraeumen();
+    if (text == null || !context.mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -123,6 +120,43 @@ Future<void> letztesUpdatePruefen(BuildContext context) async {
       ),
     );
   } catch (_) {}
+}
+
+/// Kleines Fenster, das die neue Version beim Einspielen zeigt.
+class UpdateInstallierenApp extends StatefulWidget {
+  const UpdateInstallierenApp({super.key, required this.args});
+
+  final List<String> args;
+
+  @override
+  State<UpdateInstallierenApp> createState() => _UpdateInstallierenAppState();
+}
+
+class _UpdateInstallierenAppState extends State<UpdateInstallierenApp> {
+  final _status = ValueNotifier<String>('Update wird installiert …');
+
+  @override
+  void initState() {
+    super.initState();
+    WindowsUpdate.installieren(widget.args, status: (s) => _status.value = s);
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 24),
+            ValueListenableBuilder<String>(valueListenable: _status, builder: (_, s, _) => Text(s)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 Future<void> _androidInstallieren(BuildContext context, VerfuegbaresUpdate update) async {
