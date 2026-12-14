@@ -142,13 +142,13 @@ class _PlanSeiteState extends State<PlanSeite> {
     final pin = await widget.store.pinAnlegen(_geschoss.id, x: rel.dx, y: rel.dy);
     if (bilder.isNotEmpty && mounted) await fotosSpeichern(context, widget.store, pin.id, bilder);
     await _laden();
-    if (oeffnen && mounted) await _pinOeffnen(pin);
+    if (oeffnen && mounted) await _pinOeffnen(pin, neu: true);
   }
 
-  Future<void> _pinOeffnen(Pin pin) async {
+  Future<void> _pinOeffnen(Pin pin, {bool neu = false}) async {
     final aktion = await Navigator.push<PinAktion>(
       context,
-      MaterialPageRoute(builder: (_) => PinSeite(store: widget.store, pin: pin, geschossName: _geschoss.name)),
+      MaterialPageRoute(builder: (_) => PinSeite(store: widget.store, pin: pin, geschossName: _geschoss.name, neu: neu)),
     );
     await _laden();
     if (aktion == PinAktion.verschieben && mounted) {
@@ -161,7 +161,7 @@ class _PlanSeiteState extends State<PlanSeite> {
     setState(() => _ziehtDatei = false);
     final rel = _relativ(details.localPosition);
     if (rel == null) {
-      meldung(context, 'Bitte die Fotos direkt auf den Grundriss ziehen.');
+      meldung(context, 'Bitte die Fotos direkt auf den Plan ziehen.');
       return;
     }
     final bilder = [
@@ -189,11 +189,11 @@ class _PlanSeiteState extends State<PlanSeite> {
             icon: const Icon(Icons.fit_screen),
             onPressed: () => _transform.value = Matrix4.identity(),
           ),
-          IconButton(tooltip: 'Grundriss ersetzen', icon: const Icon(Icons.upload_file), onPressed: _ersetzen),
+          IconButton(tooltip: 'Plandatei ersetzen', icon: const Icon(Icons.upload_file), onPressed: _ersetzen),
         ],
       ),
       body: !g.hatPlan
-          ? const Center(child: Text('Kein Grundriss vorhanden.'))
+          ? const Center(child: Text('Keine Plandatei vorhanden.'))
           : Column(
               children: [
                 if (_verschieben != null)
@@ -209,8 +209,8 @@ class _PlanSeiteState extends State<PlanSeite> {
                     padding: const EdgeInsets.all(12),
                     child: Text(
                       Platform.isAndroid
-                          ? 'Tippe auf den Grundriss, um dort ein Foto zu verorten.'
-                          : 'Klicke auf den Grundriss oder ziehe Fotos aus dem Explorer direkt auf die Stelle.',
+                          ? 'Tippe auf den Plan, um dort ein Foto zu verorten.'
+                          : 'Klicke auf den Plan oder ziehe Fotos aus dem Explorer direkt auf die Stelle.',
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -306,6 +306,7 @@ class _PlanSeiteState extends State<PlanSeite> {
                 ),
               ),
               GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: _verschieben == null ? () => _pinOeffnen(pin) : null,
                 child: const SizedBox(width: 40, height: 40),
               ),

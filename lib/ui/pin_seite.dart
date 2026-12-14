@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -16,21 +15,27 @@ enum PinAktion { verschieben }
 
 /// Details eines Pins: Fotos, Blickrichtung, Notiz.
 class PinSeite extends StatefulWidget {
-  const PinSeite({super.key, required this.store, required this.pin, required this.geschossName});
+  const PinSeite({super.key, required this.store, required this.pin, required this.geschossName, this.neu = false});
 
   final ProjektStore store;
   final Pin pin;
   final String geschossName;
+
+  /// Pin wurde gerade erst angelegt: „Abbrechen“ entfernt ihn wieder.
+  final bool neu;
 
   @override
   State<PinSeite> createState() => _PinSeiteState();
 }
 
 class _PinSeiteState extends State<PinSeite> {
-  late Pin _pin = widget.pin;
+  late final Pin _pin = widget.pin;
   List<Foto> _fotos = [];
+
+  // Entwurf: wird erst mit „Speichern“ übernommen.
+  late double? _richtung = widget.pin.richtung;
   late final _notiz = TextEditingController(text: widget.pin.notiz);
-  Timer? _notizTimer;
+  final _neueFotos = <String>{};
 
   @override
   void initState() {
@@ -40,43 +45,53 @@ class _PinSeiteState extends State<PinSeite> {
 
   @override
   void dispose() {
-    _notizSpeichern();
     _notiz.dispose();
     super.dispose();
   }
+
+  bool get _geaendert => _richtung != _pin.richtung || _notiz.text.trim() != _pin.notiz || _neueFotos.isNotEmpty;
 
   Future<void> _fotosLaden() async {
     final liste = await widget.store.fotos(_pin.id);
     if (mounted) setState(() => _fotos = liste);
   }
 
-  void _notizGeaendert(String _) {
-    _notizTimer?.cancel();
-    _notizTimer = Timer(const Duration(milliseconds: 600), _notizSpeichern);
-  }
-
-  void _notizSpeichern() {
-    _notizTimer?.cancel();
+  Future<void> _uebernehmen() async {
+    if (_richtung != _pin.richtung) await widget.store.pinRichtung(_pin.id, _richtung);
     final text = _notiz.text.trim();
-    if (text != _pin.notiz) {
-      widget.store.pinNotiz(_pin.id, text);
-      _pin = Pin(
-        id: _pin.id,
-        geschossId: _pin.geschossId,
-        nummer: _pin.nummer,
-        x: _pin.x,
-        y: _pin.y,
-        richtung: _pin.richtung,
-        notiz: text,
-        erstelltAm: _pin.erstelltAm,
-      );
-    }
+    if (text != _pin.notiz) await widget.store.pinNotiz(_pin.id, text);
   }
 
-  Future<void> _richtung(double? grad) async {
-    await widget.store.pinRichtung(_pin.id, grad);
-    final neu = await widget.store.pin(_pin.id);
-    if (neu != null && mounted) setState(() => _pin = neu);
+  Future<void> _speichern() async {
+    await _uebernehmen();
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _abbrechen() async {
+    if (_geaendert || (widget.neu && _fotos.isNotEmpty)) {
+      final ok = await bestaetigen(
+        context,
+        titel: 'Änderungen verwerfen?',
+        text: widget.neu
+            ? 'Der neue Pin wird mit seinen Fotos wieder entfernt.'
+            : 'Blickrichtung und Notiz bleiben wie vorher. ${_neueFotos.isEmpty ? '' : 'Die eben hinzugefügten ${_neueFotos.length} Fotos werden entfernt.'}',
+        ja: 'Verwerfen',
+      );
+      if (!ok) return;
+    }
+    if (widget.neu) {
+      await widget.store.pinLoeschen(_pin.id);
+    } else {
+      for (final id in _neueFotos) {
+        await widget.store.fotoLoeschen(id);
+      }
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _verschieben() async {
+    await _uebernehmen();
+    if (mounted) Navigator.pop(context, PinAktion.verschieben);
   }
 
   Future<void> _hinzufuegen(Future<List<BildQuelle>> Function() quelle) async {
@@ -88,23 +103,28 @@ class _PinSeiteState extends State<PinSeite> {
       return;
     }
     if (!mounted || bilder.isEmpty) return;
+    final vorher = {for (final f in _fotos) f.id};
     await fotosSpeichern(context, widget.store, _pin.id, bilder);
     await _fotosLaden();
+    _neueFotos.addAll(_fotos.map((f) => f.id).where((id) => !vorher.contains(id)));
   }
 
   Future<void> _fotoOeffnen(int i) async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => FotoSeite(store: widget.store, fotos: _fotos, start: i)),
+      MaterialPageRoute<void>(
+        builder: (_) => FotoSeite(store: widget.store, fotos: _fotos, start: i),
+      ),
     );
     await _fotosLaden();
+    _neueFotos.retainAll(_fotos.map((f) => f.id));
   }
 
   Future<void> _loeschen() async {
     final ok = await bestaetigen(
       context,
       titel: 'Pin ${_pin.nummer} löschen?',
-      text: 'Der Pin und seine ${_fotos.length} Fotos werden aus dem Grundriss entfernt.',
+      text: 'Der Pin und seine ${_fotos.length} Fotos werden aus dem Plan entfernt.',
     );
     if (!ok) return;
     await widget.store.pinLoeschen(_pin.id);
@@ -114,95 +134,129 @@ class _PinSeiteState extends State<PinSeite> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Pin ${_pin.nummer} · ${widget.geschossName}'),
-        actions: [
-          PopupMenuButton<String>(
-            onSelected: (a) => a == 'verschieben' ? Navigator.pop(context, PinAktion.verschieben) : _loeschen(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'verschieben', child: Text('Position ändern')),
-              PopupMenuItem(value: 'loeschen', child: Text('Pin löschen')),
-            ],
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text('Fotos (${_fotos.length})', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < _fotos.length; i++)
-                InkWell(
-                  onTap: () => _fotoOeffnen(i),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Image.file(
-                      File(widget.store.vorschauPfad(_fotos[i])),
-                      width: 110,
-                      height: 110,
-                      fit: BoxFit.cover,
-                      cacheWidth: 240,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (kameraVerfuegbar)
-                FilledButton.icon(
-                  onPressed: () => _hinzufuegen(fotoAufnehmen),
-                  icon: const Icon(Icons.photo_camera),
-                  label: const Text('Foto aufnehmen'),
-                ),
-              OutlinedButton.icon(
-                onPressed: () => _hinzufuegen(fotosAuswaehlen),
-                icon: const Icon(Icons.photo_library_outlined),
-                label: Text(Platform.isAndroid ? 'Aus Galerie' : 'Fotos hinzufügen'),
-              ),
-            ],
-          ),
-          if (_fotos.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Aufgenommen: ${datumZeit(_fotos.first.aufgenommenAm)}'
-              '${_fotos.length > 1 ? ' bis ${datumZeit(_fotos.last.aufgenommenAm)}' : ''}',
-              style: theme.textTheme.bodySmall,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _abbrechen();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('Pin ${_pin.nummer} · ${widget.geschossName}'),
+          actions: [
+            PopupMenuButton<String>(
+              onSelected: (a) => a == 'verschieben' ? _verschieben() : _loeschen(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'verschieben', child: Text('Position ändern')),
+                PopupMenuItem(value: 'loeschen', child: Text('Pin löschen')),
+              ],
             ),
           ],
-          const Divider(height: 32),
-          Text('Blickrichtung: ${richtungText(_pin.richtung)}', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text('Tippe oder ziehe im Kreis in die Richtung, in die fotografiert wurde.', style: theme.textTheme.bodySmall),
-          const SizedBox(height: 12),
-          Center(child: RichtungWaehler(richtung: _pin.richtung, nummer: _pin.nummer, geaendert: _richtung)),
-          if (_pin.richtung != null)
-            Center(
-              child: TextButton(onPressed: () => _richtung(null), child: const Text('Keine Richtung')),
-            ),
-          const Divider(height: 32),
-          Text('Notiz', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _notiz,
-            onChanged: _notizGeaendert,
-            minLines: 3,
-            maxLines: 8,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: 'z. B. Riss im Putz, Feuchtigkeit, Leitung unter Putz',
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(onPressed: _abbrechen, child: const Text('Abbrechen')),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(onPressed: _speichern, child: const Text('Speichern')),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 32),
-        ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('Fotos (${_fotos.length})', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < _fotos.length; i++)
+                  InkWell(
+                    onTap: () => _fotoOeffnen(i),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.file(
+                        File(widget.store.vorschauPfad(_fotos[i])),
+                        width: 110,
+                        height: 110,
+                        fit: BoxFit.cover,
+                        cacheWidth: 240,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (kameraVerfuegbar)
+                  FilledButton.icon(
+                    onPressed: () => _hinzufuegen(fotoAufnehmen),
+                    icon: const Icon(Icons.photo_camera),
+                    label: const Text('Foto aufnehmen'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () => _hinzufuegen(fotosAuswaehlen),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: Text(Platform.isAndroid ? 'Aus Galerie' : 'Fotos hinzufügen'),
+                ),
+              ],
+            ),
+            if (_fotos.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Aufgenommen: ${datumZeit(_fotos.first.aufgenommenAm)}'
+                '${_fotos.length > 1 ? ' bis ${datumZeit(_fotos.last.aufgenommenAm)}' : ''}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            const Divider(height: 32),
+            Text('Blickrichtung: ${richtungText(_richtung)}', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Tippe oder ziehe im Kreis in die Richtung, in die fotografiert wurde.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: RichtungWaehler(
+                richtung: _richtung,
+                nummer: _pin.nummer,
+                geaendert: (g) => setState(() => _richtung = g),
+              ),
+            ),
+            if (_richtung != null)
+              Center(
+                child: TextButton(
+                  onPressed: () => setState(() => _richtung = null),
+                  child: const Text('Keine Richtung'),
+                ),
+              ),
+            const Divider(height: 32),
+            Text('Notiz', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _notiz,
+              onChanged: (_) => setState(() {}),
+              minLines: 3,
+              maxLines: 8,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'z. B. Riss im Putz, Feuchtigkeit, Leitung unter Putz',
+              ),
+            ),
+            const SizedBox(height: 32),
+          ],
+        ),
       ),
     );
   }

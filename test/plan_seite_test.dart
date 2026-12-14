@@ -66,11 +66,44 @@ void main() {
     expect(pins.single.x, closeTo(0.25, 0.01));
     expect(pins.single.y, closeTo(0.75, 0.01));
 
-    // Zurück zum Plan: Marker ist sichtbar.
-    await tester.pageBack();
+    // Notiz eintragen, speichern: zurück auf dem Plan, Marker sichtbar.
+    await tester.scrollUntilVisible(find.byType(TextField), 200,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await tester.enterText(find.byType(TextField), 'Riss');
+    await tester.tap(find.text('Speichern'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
     expect(find.byType(PinMarker), findsOneWidget);
+    await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
+    expect(pins.single.notiz, 'Riss');
+
+    // Bestehenden Pin öffnen, Notiz ändern, Abbrechen: Änderung wird verworfen.
+    await tester.tapAt(tester.getCenter(find.byType(PinMarker)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byType(TextField), 200,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await tester.enterText(find.byType(TextField), 'Anders');
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    await tester.tap(find.text('Verwerfen'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
+    expect(pins.single.notiz, 'Riss');
+
+    // Neuer Pin, sofort Abbrechen: Pin wird wieder entfernt.
+    await tester.tapAt(Offset(planBereich.left + 700, planBereich.center.dy));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pin ohne Foto setzen'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abbrechen'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
+    expect(pins.length, 1);
 
     await tester.runAsync(() async {
       await store.schliessen();

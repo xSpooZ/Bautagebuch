@@ -12,7 +12,7 @@ import 'dialoge.dart';
 /// Gibt das aktualisierte Geschoss zurück, oder null bei Abbruch/Fehler.
 Future<Geschoss?> grundrissImportieren(BuildContext context, ProjektStore store, Geschoss geschoss) async {
   final datei = await FilePicker.pickFile(
-    dialogTitle: 'Grundriss für „${geschoss.name}“ wählen',
+    dialogTitle: 'Plandatei für „${geschoss.name}“ wählen',
     type: FileType.custom,
     allowedExtensions: PlanImport.alleEndungen,
   );
@@ -91,7 +91,7 @@ Future<T?> _mitLadeanzeige<T>(BuildContext context, Future<T> Function() arbeit)
           children: [
             CircularProgressIndicator(),
             SizedBox(width: 24),
-            Expanded(child: Text('Grundriss wird importiert …')),
+            Expanded(child: Text('Plan wird importiert …')),
           ],
         ),
       ),
@@ -116,7 +116,7 @@ String geschossNameAusDatei(String dateiname, {int? seite, int seiten = 1}) {
   final punkt = name.lastIndexOf('.');
   if (punkt > 0) name = name.substring(0, punkt);
   name = name.replaceAll('_', ' ').trim();
-  if (name.isEmpty) name = 'Grundriss';
+  if (name.isEmpty) name = 'Plan';
   return seiten > 1 && seite != null ? '$name (Seite $seite)' : name;
 }
 
@@ -124,13 +124,13 @@ String geschossNameAusDatei(String dateiname, {int? seite, int seiten = 1}) {
 /// wird ein neues Geschoss mit dem Dateinamen als Namen. Gibt die Anzahl neuer Geschosse zurück.
 Future<int> grundrisseMassenImport(BuildContext context, ProjektStore store) async {
   final dateien = await FilePicker.pickFiles(
-    dialogTitle: 'Grundrisse auswählen (mehrere möglich)',
+    dialogTitle: 'Pläne auswählen (mehrere möglich)',
     type: FileType.custom,
     allowedExtensions: PlanImport.alleEndungen,
   );
   if (dateien.isEmpty || !context.mounted) return 0;
 
-  final status = ValueNotifier<String>('Grundriss 1 von ${dateien.length} …');
+  final status = ValueNotifier<String>('Plan 1 von ${dateien.length} …');
   showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -152,13 +152,13 @@ Future<int> grundrisseMassenImport(BuildContext context, ProjektStore store) asy
   final fehler = <String>[];
   for (var i = 0; i < dateien.length; i++) {
     final datei = dateien[i];
-    status.value = 'Grundriss ${i + 1} von ${dateien.length}: ${datei.name}';
+    status.value = 'Plan ${i + 1} von ${dateien.length}: ${datei.name}';
     try {
       final bytes = await datei.readAsBytes();
       if (PlanImport.istPdf(datei.name)) {
         final seiten = await PlanImport.pdfSeitenzahl(bytes);
         for (var s = 1; s <= seiten; s++) {
-          if (seiten > 1) status.value = 'Grundriss ${i + 1} von ${dateien.length}: ${datei.name}, Seite $s/$seiten';
+          if (seiten > 1) status.value = 'Plan ${i + 1} von ${dateien.length}: ${datei.name}, Seite $s/$seiten';
           final plan = await PlanImport.ausPdf(bytes, seite: s);
           final g = await store.geschossAnlegen(geschossNameAusDatei(datei.name, seite: s, seiten: seiten));
           await store.planSpeichern(g.id, bytes: plan.bytes, endung: plan.endung, breite: plan.breite, hoehe: plan.hoehe);
@@ -179,7 +179,7 @@ Future<int> grundrisseMassenImport(BuildContext context, ProjektStore store) asy
     Navigator.of(context, rootNavigator: true).pop();
     meldung(
       context,
-      '$anzahl Grundriss(e) importiert. Umbenennen: Geschoss lange drücken oder ⋮ → Umbenennen.'
+      '$anzahl Plan/Pläne importiert. Umbenennen: Plan lange drücken oder ⋮ → Umbenennen.'
       '${fehler.isEmpty ? '' : ' Nicht lesbar: ${fehler.join(', ')}'}',
     );
   }

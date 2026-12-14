@@ -9,7 +9,7 @@ import 'dialoge.dart';
 import 'grundriss_import.dart';
 import 'plan_seite.dart';
 
-/// Zeigt die Geschosse eines Projekts.
+/// Zeigt die Pläne eines Projekts (Grundrisse, Anlagengrafiken, …).
 class ProjektSeite extends StatefulWidget {
   const ProjektSeite({super.key, required this.ablage, required this.projekt});
 
@@ -54,8 +54,8 @@ class _ProjektSeiteState extends State<ProjektSeite> {
   Future<void> _neu() async {
     final werte = await texteAbfragen(
       context,
-      titel: 'Geschoss hinzufügen',
-      felder: const ['Name, z. B. Erdgeschoss, 1. OG, Keller'],
+      titel: 'Leeren Plan anlegen',
+      felder: const ['Name, z. B. Erdgeschoss, Heizung, Lüftungsschema'],
       bestaetigen: 'Hinzufügen',
     );
     if (werte == null || !mounted) return;
@@ -84,14 +84,14 @@ class _ProjektSeiteState extends State<ProjektSeite> {
   }
 
   Future<void> _umbenennen(Geschoss geschoss) async {
-    final werte = await texteAbfragen(context, titel: 'Geschoss umbenennen', felder: const ['Name'], startwerte: [geschoss.name]);
+    final werte = await texteAbfragen(context, titel: 'Plan umbenennen', felder: const ['Name'], startwerte: [geschoss.name]);
     if (werte == null) return;
     await _store!.geschossUmbenennen(geschoss.id, werte[0]);
     await _laden();
   }
 
   Future<void> _loeschen(Geschoss geschoss) async {
-    final ok = await bestaetigen(context, titel: 'Geschoss löschen?', text: '„${geschoss.name}“ wird aus dem Projekt entfernt.');
+    final ok = await bestaetigen(context, titel: 'Plan löschen?', text: '„${geschoss.name}“ wird aus dem Projekt entfernt.');
     if (!ok) return;
     await _store!.geschossLoeschen(geschoss.id);
     await _laden();
@@ -109,7 +109,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
               children: [
                 FloatingActionButton.small(
                   heroTag: 'leer',
-                  tooltip: 'Geschoss ohne Grundriss anlegen',
+                  tooltip: 'Leeren Plan anlegen (Datei später)',
                   onPressed: _neu,
                   child: const Icon(Icons.add),
                 ),
@@ -118,7 +118,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
                   heroTag: 'import',
                   onPressed: _massenImport,
                   icon: const Icon(Icons.upload_file),
-                  label: const Text('Grundrisse importieren'),
+                  label: const Text('Pläne importieren'),
                 ),
               ],
             ),
@@ -135,8 +135,8 @@ class _ProjektSeiteState extends State<ProjektSeite> {
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'Noch keine Geschosse.\nMit „Grundrisse importieren“ kannst du mehrere Pläne (Bild oder PDF) auf einmal auswählen. '
-            'Jeder Plan wird ein Geschoss mit dem Dateinamen als Namen.',
+            'Noch keine Pläne.\nMit „Pläne importieren“ kannst du mehrere Grundrisse oder Anlagengrafiken (Bild oder PDF) auf einmal auswählen. '
+            'Jede Datei wird ein Plan mit dem Dateinamen als Namen.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -158,7 +158,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
                 : const Icon(Icons.map_outlined, size: 36),
           ),
           title: Text(g.name),
-          subtitle: Text(g.hatPlan ? 'Grundriss ${g.planBreite} × ${g.planHoehe} px' : 'Noch kein Grundriss'),
+          subtitle: Text(g.hatPlan ? '${g.planBreite} × ${g.planHoehe} px' : 'Noch keine Plandatei'),
           onTap: () => g.hatPlan ? _planOeffnen(g) : _planImportieren(g),
           onLongPress: () => _umbenennen(g),
           trailing: PopupMenuButton<String>(
@@ -173,7 +173,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
               }
             },
             itemBuilder: (_) => [
-              PopupMenuItem(value: 'plan', child: Text(g.hatPlan ? 'Grundriss ersetzen' : 'Grundriss importieren')),
+              PopupMenuItem(value: 'plan', child: Text(g.hatPlan ? 'Plandatei ersetzen' : 'Plandatei importieren')),
               const PopupMenuItem(value: 'umbenennen', child: Text('Umbenennen')),
               const PopupMenuItem(value: 'loeschen', child: Text('Löschen')),
             ],
