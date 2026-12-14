@@ -106,6 +106,10 @@ class BautagebuchApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: meldungen,
         themeMode: modus,
+        // Deutsch für Kalender, Textauswahl usw.
+        locale: const Locale('de', 'DE'),
+        supportedLocales: const [Locale('de', 'DE'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: _thema(Brightness.light),
         darkTheme: _thema(Brightness.dark),
         home: ProjekteSeite(ablage: ablage, server: server, kopplung: kopplung),

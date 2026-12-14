@@ -7,6 +7,7 @@ import 'package:bautagebuch/data/schlagworte.dart';
 import 'package:bautagebuch/ui/format.dart';
 import 'package:bautagebuch/ui/pin_marker.dart';
 import 'package:bautagebuch/ui/pin_seite.dart';
+import 'package:bautagebuch/ui/foto_quellen.dart';
 import 'package:bautagebuch/ui/plan_seite.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -210,6 +211,57 @@ void main() {
 
     // Laufende Ladevorgänge der Seite abwarten, Seite entfernen, dann erst schließen.
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await store.schliessen();
+      await tmp.delete(recursive: true);
+    });
+  });
+
+  testWidgets('Querformat am Handy: Pin ohne Foto lässt sich setzen', (tester) async {
+    late Directory tmp;
+    late ProjektStore store;
+    late dynamic geschoss;
+    await tester.runAsync(() async {
+      tmp = await Directory.systemTemp.createTemp('bautagebuch_quer');
+      final ablage = Ablage(tmp.path);
+      await ablage.init();
+      store = await ablage.oeffnen(await ablage.projektAnlegen(name: 'P'));
+      final g = await store.geschossAnlegen('EG');
+      geschoss = await store.planSpeichern(
+        g.id,
+        bytes: Uint8List.fromList(img.encodePng(img.Image(width: 20, height: 10))),
+        endung: 'png',
+        breite: 2000,
+        hoehe: 1000,
+      );
+    });
+
+    // Wie am Handy: mit Kamera-Eintrag. Samsung A54 quer: etwa 900 x 415 logische Pixel.
+    kameraErzwingen = true;
+    addTearDown(() => kameraErzwingen = null);
+    tester.view.physicalSize = const Size(2340, 1080);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlanSeite(store: store, geschoss: geschoss, schlagworte: Schlagworte.standard()),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+
+    await tester.tapAt(tester.getCenter(find.byType(InteractiveViewer)));
+    await tester.pumpAndSettle();
+    final eintrag = find.text('Pin ohne Foto setzen');
+    await tester.ensureVisible(eintrag);
+    await tester.pumpAndSettle();
+    await tester.tap(eintrag);
+    await warteAuf(tester, find.byType(PinSeite));
+    expect(tester.takeException(), isNull);
+
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {
       await store.schliessen();

@@ -27,7 +27,11 @@ class BildQuelle {
 final _picker = ImagePicker();
 
 /// Kamera gibt es nur auf dem Handy.
-bool get kameraVerfuegbar => Platform.isAndroid;
+bool get kameraVerfuegbar => kameraErzwingen ?? Platform.isAndroid;
+
+/// Nur für Tests: Kamera-Eintrag erzwingen.
+@visibleForTesting
+bool? kameraErzwingen;
 
 Future<List<BildQuelle>> fotoAufnehmen() async {
   final f = await _picker.pickImage(source: ImageSource.camera);

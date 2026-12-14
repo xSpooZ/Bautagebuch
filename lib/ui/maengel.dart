@@ -62,8 +62,6 @@ class _MangelDialogState extends State<_MangelDialog> {
       firstDate: DateTime(heute.year - 5),
       lastDate: DateTime(heute.year + 10),
       helpText: 'Frist wählen',
-      cancelText: 'Abbrechen',
-      confirmText: 'OK',
     );
     if (d != null) setState(() => _frist = d);
   }

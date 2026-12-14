@@ -115,28 +115,32 @@ class _PlanSeiteState extends State<PlanSeite> {
     final wahl = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      // Im Querformat ist wenig Höhe: scrollbar und bei Bedarf höher als die halbe Bildschirmhöhe.
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Neuer Pin an dieser Stelle')),
-            if (kameraVerfuegbar)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Neuer Pin an dieser Stelle')),
+              if (kameraVerfuegbar)
+                ListTile(
+                  leading: const Icon(Icons.photo_camera),
+                  title: const Text('Foto aufnehmen'),
+                  onTap: () => Navigator.pop(context, 'kamera'),
+                ),
               ListTile(
-                leading: const Icon(Icons.photo_camera),
-                title: const Text('Foto aufnehmen'),
-                onTap: () => Navigator.pop(context, 'kamera'),
+                leading: const Icon(Icons.photo_library_outlined),
+                title: Text(Platform.isAndroid ? 'Fotos aus Galerie' : 'Fotos auswählen'),
+                onTap: () => Navigator.pop(context, 'auswahl'),
               ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(Platform.isAndroid ? 'Fotos aus Galerie' : 'Fotos auswählen'),
-              onTap: () => Navigator.pop(context, 'auswahl'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.push_pin_outlined),
-              title: const Text('Pin ohne Foto setzen'),
-              onTap: () => Navigator.pop(context, 'leer'),
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.push_pin_outlined),
+                title: const Text('Pin ohne Foto setzen'),
+                onTap: () => Navigator.pop(context, 'leer'),
+              ),
+            ],
+          ),
         ),
       ),
     );
