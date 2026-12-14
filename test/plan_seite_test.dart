@@ -106,7 +106,13 @@ void main() {
     expect(pins.single.notiz, 'Riss');
 
     // Bestehenden Pin öffnen, Notiz ändern, Abbrechen: Änderung wird verworfen.
-    await tester.tapAt(tester.getCenter(find.byType(PinMarker)));
+    // Erst warten, bis Bild und Layout stehen, dann antippen (auf langsamen CI-Rechnern ggf. mehrmals).
+    for (var versuch = 0; versuch < 5 && find.byType(PinSeite).evaluate().isEmpty; versuch++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.byType(PinMarker)));
+      await tester.pumpAndSettle();
+    }
     await warteAuf(tester, find.byType(PinSeite));
     await tester.scrollUntilVisible(
       find.byType(TextField),
