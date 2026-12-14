@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'dart:ui' show AppExitResponse;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -10,6 +12,7 @@ import 'data/ablage.dart';
 import 'data/projekt_store.dart';
 import 'sync/abgleich_server.dart';
 import 'sync/kopplung.dart';
+import 'sync/pc_abgleich_dienst.dart';
 import 'ui/projekte_seite.dart';
 import 'update/update_dialog.dart';
 import 'update/windows_update.dart';
@@ -36,17 +39,39 @@ Future<void> main(List<String> args) async {
   // Am PC wartet das Programm im WLAN auf das Handy.
   AbgleichServer? server;
   PcKopplung? kopplung;
+  PcAbgleichDienst? dienst;
   if (!Platform.isAndroid) {
+    dienst = PcAbgleichDienst.instanz = PcAbgleichDienst(ablage);
     kopplung = await PcKopplung.laden(ablage.wurzel);
     server = AbgleichServer(
       ablage,
       kopplung,
-      nachAbgleich: (_) =>
-          meldungen.currentState?.showSnackBar(const SnackBar(content: Text('Abgleich mit dem Handy abgeschlossen.'))),
+      nachAbgleich: (_) {
+        meldungen.currentState?.showSnackBar(const SnackBar(content: Text('Abgleich mit dem Handy abgeschlossen.')));
+        // Neues vom Handy gleich an die anderen PCs und in den Foto-Export weitergeben.
+        dienst?.jetzt();
+      },
     );
     await server.starten();
   }
   runApp(BautagebuchApp(ablage: ablage, server: server, kopplung: kopplung));
+
+  if (dienst != null) {
+    final d = dienst;
+    d.starten();
+    ablage.einstellungen.abgleichOrdner.addListener(d.jetzt);
+    ablage.einstellungen.exportOrdner.addListener(d.jetzt);
+    // Beim Schließen des Fensters noch einmal abgleichen (höchstens eine Minute).
+    AppLifecycleListener(
+      onExitRequested: () async {
+        d.beenden();
+        try {
+          await d.jetzt().timeout(const Duration(minutes: 1));
+        } catch (_) {}
+        return AppExitResponse.exit;
+      },
+    );
+  }
 }
 
 /// Android: privater App-Speicher. Windows: Dokumente\Bautagebuch.

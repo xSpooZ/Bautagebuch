@@ -41,3 +41,15 @@ Das Windows-Programm wartet auf Port 47811 im lokalen Netz auf das Handy. Beim e
 Start fragt die Windows-Firewall nach; „Private Netzwerke“ erlauben. Gekoppelt wird über
 den QR-Code auf der Abgleich-Seite des PCs. Übertragen werden alle Projekte (Zeilen mit
 Zeitstempel, jüngste Änderung gewinnt, Löschungen als Markierung) und fehlende Dateien.
+
+## Mehrere PCs und Foto-Ablage
+
+Unter Einstellungen → „Abgleich mehrerer PCs und Foto-Ablage“ (nur am PC):
+
+- **Abgleichordner**: einen gemeinsamen Ordner wählen, z. B. in Google Drive. Jeder PC arbeitet
+  weiter lokal und legt dort im Unterordner `Bautagebuch-Abgleich` seinen Stand und neue Dateien ab.
+  Alle PCs mit demselben Ordner gleichen sich so ab (beim Start, alle 5 Minuten, beim Beenden,
+  nach jedem WLAN-Abgleich und mit „Jetzt“). Pro Pin, Foto und Plan gilt die neueste Änderung.
+  Nicht die Ablage selbst (`Dokumente\Bautagebuch`) in Drive legen.
+- **Foto-Export**: lesbare Kopie aller Fotos in `Bautagebuch-Fotos\<Projekt>\<Plan>\Pin 012 – Gewerk – Datum.jpg`.
+  Der Ordner wird gespiegelt, also nichts von Hand darin ablegen.

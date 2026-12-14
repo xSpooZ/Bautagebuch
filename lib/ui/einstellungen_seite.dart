@@ -1,7 +1,11 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/einstellungen.dart';
 import '../data/schlagworte.dart';
+import '../sync/pc_abgleich_dienst.dart';
 import '../update/update_dialog.dart';
 import '../update/update_pruefer.dart';
 import 'schlagworte_seite.dart';
@@ -49,6 +53,26 @@ class EinstellungenSeite extends StatelessWidget {
               ),
             ),
           ),
+          if (PcAbgleichDienst.instanz != null) ...[
+            const Divider(),
+            const _Abschnitt('Abgleich mehrerer PCs und Foto-Ablage'),
+            _OrdnerKachel(
+              icon: Icons.cloud_sync_outlined,
+              titel: 'Abgleichordner',
+              erklaerung:
+                  'Gemeinsamer Ordner, z. B. in Google Drive. Alle PCs mit demselben Ordner gleichen sich darüber ab.',
+              wert: einstellungen.abgleichOrdner,
+              setzen: einstellungen.abgleichOrdnerSetzen,
+            ),
+            _OrdnerKachel(
+              icon: Icons.photo_library_outlined,
+              titel: 'Foto-Export',
+              erklaerung: 'Lesbare Kopie aller Fotos, sortiert nach Projekt, Plan und Pin.',
+              wert: einstellungen.exportOrdner,
+              setzen: einstellungen.exportOrdnerSetzen,
+            ),
+            _DienstKachel(PcAbgleichDienst.instanz!),
+          ],
           const Divider(),
           const _Abschnitt('Schlagworte'),
           ListTile(
@@ -90,5 +114,71 @@ class _Abschnitt extends StatelessWidget {
       titel,
       style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
     ),
+  );
+}
+
+class _OrdnerKachel extends StatelessWidget {
+  const _OrdnerKachel({
+    required this.icon,
+    required this.titel,
+    required this.erklaerung,
+    required this.wert,
+    required this.setzen,
+  });
+
+  final IconData icon;
+  final String titel;
+  final String erklaerung;
+  final ValueNotifier<String?> wert;
+  final Future<void> Function(String?) setzen;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: wert,
+    builder: (context, ordner, _) => ListTile(
+      leading: Icon(icon),
+      title: Text(titel),
+      subtitle: Text(
+        ordner == null ? '$erklaerung\nNicht eingerichtet: Tippen zum Auswählen.' : '$erklaerung\n$ordner',
+      ),
+      isThreeLine: true,
+      onTap: () async {
+        final uri = await FilePicker.pickDirectory(dialogTitle: '$titel wählen');
+        if (uri != null) await setzen(uri.toFilePath(windows: Platform.isWindows));
+      },
+      trailing: ordner == null
+          ? const Icon(Icons.folder_open)
+          : IconButton(tooltip: 'Ausschalten', icon: const Icon(Icons.close), onPressed: () => setzen(null)),
+    ),
+  );
+}
+
+class _DienstKachel extends StatelessWidget {
+  const _DienstKachel(this.dienst);
+
+  final PcAbgleichDienst dienst;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<DienstStatus>(
+    valueListenable: dienst.status,
+    builder: (context, s, _) {
+      final zeit = s.zeit == null
+          ? ''
+          : 'Zuletzt ${s.zeit!.hour.toString().padLeft(2, '0')}:${s.zeit!.minute.toString().padLeft(2, '0')} Uhr\n';
+      return ListTile(
+        leading: s.laeuft
+            ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+            : Icon(
+                s.fehler ? Icons.error_outline : Icons.check_circle_outline,
+                color: s.fehler ? Theme.of(context).colorScheme.error : null,
+              ),
+        title: Text(s.laeuft ? 'Läuft …' : 'Automatisch beim Start, alle 5 Minuten und beim Beenden'),
+        subtitle: Text(s.laeuft ? s.text : '$zeit${s.text}'.trim()),
+        trailing: FilledButton.tonal(
+          onPressed: s.laeuft || !dienst.aktiv ? null : dienst.jetzt,
+          child: const Text('Jetzt'),
+        ),
+      );
+    },
   );
 }

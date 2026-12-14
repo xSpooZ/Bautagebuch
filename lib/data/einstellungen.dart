@@ -13,6 +13,12 @@ class Einstellungen {
   /// Hell, Dunkel oder wie das System.
   final design = ValueNotifier<ThemeMode>(ThemeMode.system);
 
+  /// PC: gemeinsamer Ordner (z. B. in Google Drive) für den Abgleich mehrerer PCs.
+  final abgleichOrdner = ValueNotifier<String?>(null);
+
+  /// PC: Ordner für die lesbare Kopie aller Fotos.
+  final exportOrdner = ValueNotifier<String?>(null);
+
   Future<void> laden() async {
     try {
       if (!await _datei.exists()) return;
@@ -28,8 +34,24 @@ class Einstellungen {
     await _speichern();
   }
 
+  Future<void> abgleichOrdnerSetzen(String? ordner) async {
+    abgleichOrdner.value = ordner;
+    await _speichern();
+  }
+
+  Future<void> exportOrdnerSetzen(String? ordner) async {
+    exportOrdner.value = ordner;
+    await _speichern();
+  }
+
   Future<void> _speichern() async {
     await _datei.parent.create(recursive: true);
-    await _datei.writeAsString(jsonEncode({'design': design.value.name}));
+    await _datei.writeAsString(
+      jsonEncode({
+        'design': design.value.name,
+        'abgleichOrdner': abgleichOrdner.value,
+        'exportOrdner': exportOrdner.value,
+      }),
+    );
   }
 }
