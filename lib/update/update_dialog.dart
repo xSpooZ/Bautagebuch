@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:ota_update/ota_update.dart';
+import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/dialoge.dart';
 import 'update_pruefer.dart';
+import 'windows_update.dart';
 
 /// Sucht nach einem Update und bietet es an.
 /// [still]: Bei „kein Update“ oder Netzwerkfehler nichts anzeigen (automatische Prüfung beim Start).
@@ -33,8 +35,8 @@ Future<void> nachUpdateSuchen(BuildContext context, {bool still = false}) async 
       content: Text(
         Platform.isAndroid
             ? 'Build ${update!.build} ist verfügbar. Jetzt herunterladen und installieren? Deine Projekte bleiben erhalten.'
-            : 'Build ${update!.build} ist verfügbar. Die Download-Seite wird im Browser geöffnet. '
-                  'Programm schließen, ZIP entpacken und den alten Ordner ersetzen. Deine Projekte bleiben erhalten.',
+            : 'Build ${update!.build} ist verfügbar. Das Programm lädt die neue Version, schließt sich kurz '
+                  'und startet danach von selbst neu. Deine Projekte bleiben erhalten.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Später')),
@@ -46,12 +48,15 @@ Future<void> nachUpdateSuchen(BuildContext context, {bool still = false}) async 
 
   if (Platform.isAndroid) {
     await _androidInstallieren(context, update);
+  } else if (Platform.isWindows) {
+    await _windowsInstallieren(context, update);
   } else {
     await launchUrl(Uri.parse(update.zipUrl), mode: LaunchMode.externalApplication);
   }
 }
 
-Future<void> _androidInstallieren(BuildContext context, VerfuegbaresUpdate update) async {
+/// Zeigt einen Fortschrittsdialog; der zurückgegebene Notifier setzt den Text.
+ValueNotifier<String> _fortschrittZeigen(BuildContext context) {
   final fortschritt = ValueNotifier<String>('Download startet …');
   showDialog<void>(
     context: context,
@@ -68,6 +73,60 @@ Future<void> _androidInstallieren(BuildContext context, VerfuegbaresUpdate updat
       ),
     ),
   );
+  return fortschritt;
+}
+
+Future<void> _windowsInstallieren(BuildContext context, VerfuegbaresUpdate update) async {
+  if (!await WindowsUpdate.ordnerBeschreibbar(WindowsUpdate.programmOrdner)) {
+    if (context.mounted) {
+      meldung(context, 'Der Programmordner ist schreibgeschützt. Die neue Version wird im Browser heruntergeladen.');
+    }
+    await launchUrl(Uri.parse(update.zipUrl), mode: LaunchMode.externalApplication);
+    return;
+  }
+  if (!context.mounted) return;
+  final fortschritt = _fortschrittZeigen(context);
+  try {
+    final arbeit = await WindowsUpdate.arbeitsOrdner();
+    final zip = File(p.join(arbeit.path, 'Bautagebuch-Windows.zip'));
+    await WindowsUpdate.herunterladen(
+      update.zipUrl,
+      zip,
+      fortschritt: (prozent) => fortschritt.value = prozent < 0 ? 'Download läuft …' : 'Download: $prozent %',
+    );
+    fortschritt.value = 'Neustart …';
+    await WindowsUpdate.einspielenUndNeustarten(zip, arbeit);
+  } catch (e) {
+    if (context.mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+      meldung(context, 'Update fehlgeschlagen: $e');
+    }
+    fortschritt.dispose();
+  }
+}
+
+/// Meldet beim Start, wenn das letzte automatische Update unter Windows nicht geklappt hat.
+Future<void> letztesUpdatePruefen(BuildContext context) async {
+  if (!Platform.isWindows) return;
+  try {
+    final datei = WindowsUpdate.protokollDatei(await WindowsUpdate.arbeitsOrdner());
+    if (!await datei.exists()) return;
+    final text = (await datei.readAsString()).trim();
+    await datei.delete();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Update hat nicht geklappt'),
+        content: Text('Die alte Version läuft weiter. Bitte später erneut versuchen.\n\n$text'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    );
+  } catch (_) {}
+}
+
+Future<void> _androidInstallieren(BuildContext context, VerfuegbaresUpdate update) async {
+  final fortschritt = _fortschrittZeigen(context);
 
   void schliessen() {
     if (context.mounted) Navigator.of(context, rootNavigator: true).pop();

@@ -30,7 +30,8 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
     _laden();
     widget.ablage.aenderungen.addListener(_laden);
     // Beim Start still nach Updates suchen.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted) await letztesUpdatePruefen(context);
       if (mounted) nachUpdateSuchen(context, still: true);
     });
   }
