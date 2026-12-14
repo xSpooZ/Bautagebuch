@@ -39,6 +39,9 @@ class PinSeite extends StatefulWidget {
 }
 
 class _PinSeiteState extends State<PinSeite> {
+  /// Zuletzt gewählter Zustand des Schlagwort-Abschnitts (gilt, solange die App läuft).
+  static bool _schlagworteOffen = false;
+
   late final Pin _pin = widget.pin;
   List<Foto> _fotos = [];
 
@@ -316,20 +319,37 @@ class _PinSeiteState extends State<PinSeite> {
               ),
             ],
             const Divider(height: 32),
-            Text('Schlagworte', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, box) {
-                final breit = box.maxWidth > 560;
-                final felder = [for (final k in Kategorie.values) _schlagwortFeld(k)];
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (final f in felder) SizedBox(width: breit ? (box.maxWidth - 12) / 2 : box.maxWidth, child: f),
-                  ],
-                );
-              },
+            ExpansionTile(
+              key: const PageStorageKey('schlagworte'),
+              initiallyExpanded: _schlagworteOffen,
+              onExpansionChanged: (offen) => _schlagworteOffen = offen,
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: Text('Schlagworte', style: theme.textTheme.titleMedium),
+              subtitle: Text(
+                [
+                  for (final k in Kategorie.values)
+                    if (_schlagworte[k] case final w?) '${k.titel}: $w',
+                ].join(' · ').ifEmpty('Keine gewählt'),
+              ),
+              children: [
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final breit = box.maxWidth > 560;
+                    final felder = [for (final k in Kategorie.values) _schlagwortFeld(k)];
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final f in felder)
+                          SizedBox(width: breit ? (box.maxWidth - 12) / 2 : box.maxWidth, child: f),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
             const Divider(height: 32),
             Text('Blickrichtung: ${richtungText(_richtung)}', style: theme.textTheme.titleMedium),
@@ -374,4 +394,8 @@ class _PinSeiteState extends State<PinSeite> {
       ),
     );
   }
+}
+
+extension on String {
+  String ifEmpty(String ersatz) => isEmpty ? ersatz : this;
 }

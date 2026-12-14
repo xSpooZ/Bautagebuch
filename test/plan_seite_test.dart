@@ -180,6 +180,9 @@ void main() {
         home: PinSeite(store: store, pin: pin, geschossName: 'Heizung', schlagworte: sw),
       ),
     );
+    // Schlagworte sind eingeklappt: erst aufklappen.
+    await warteAuf(tester, find.text('Keine gewählt'));
+    await tester.tap(find.text('Schlagworte'));
     await warteAuf(tester, find.text('Zustand'));
     await tester.tap(find.text('Zustand'));
     await tester.pumpAndSettle();
