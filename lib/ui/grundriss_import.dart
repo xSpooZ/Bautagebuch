@@ -141,7 +141,9 @@ Future<int> grundrisseMassenImport(BuildContext context, ProjektStore store) asy
           children: [
             const CircularProgressIndicator(),
             const SizedBox(width: 24),
-            Expanded(child: ValueListenableBuilder<String>(valueListenable: status, builder: (_, t, _) => Text(t))),
+            Expanded(
+              child: ValueListenableBuilder<String>(valueListenable: status, builder: (_, t, _) => Text(t)),
+            ),
           ],
         ),
       ),
@@ -161,7 +163,13 @@ Future<int> grundrisseMassenImport(BuildContext context, ProjektStore store) asy
           if (seiten > 1) status.value = 'Plan ${i + 1} von ${dateien.length}: ${datei.name}, Seite $s/$seiten';
           final plan = await PlanImport.ausPdf(bytes, seite: s);
           final g = await store.geschossAnlegen(geschossNameAusDatei(datei.name, seite: s, seiten: seiten));
-          await store.planSpeichern(g.id, bytes: plan.bytes, endung: plan.endung, breite: plan.breite, hoehe: plan.hoehe);
+          await store.planSpeichern(
+            g.id,
+            bytes: plan.bytes,
+            endung: plan.endung,
+            breite: plan.breite,
+            hoehe: plan.hoehe,
+          );
           anzahl++;
         }
       } else {

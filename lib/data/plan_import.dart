@@ -74,12 +74,7 @@ class PlanImport {
       }
       try {
         final png = await bild.toByteData(format: ui.ImageByteFormat.png);
-        return PlanBild(
-          bytes: png!.buffer.asUint8List(),
-          endung: 'png',
-          breite: bild.width,
-          hoehe: bild.height,
-        );
+        return PlanBild(bytes: png!.buffer.asUint8List(), endung: 'png', breite: bild.width, hoehe: bild.height);
       } finally {
         bild.dispose();
       }

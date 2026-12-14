@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/projekt_store.dart';
+import '../data/schlagworte.dart';
 import 'dialoge.dart';
 import 'foto_quellen.dart';
 import 'foto_seite.dart';
@@ -15,11 +16,19 @@ enum PinAktion { verschieben }
 
 /// Details eines Pins: Fotos, Blickrichtung, Notiz.
 class PinSeite extends StatefulWidget {
-  const PinSeite({super.key, required this.store, required this.pin, required this.geschossName, this.neu = false});
+  const PinSeite({
+    super.key,
+    required this.store,
+    required this.pin,
+    required this.geschossName,
+    required this.schlagworte,
+    this.neu = false,
+  });
 
   final ProjektStore store;
   final Pin pin;
   final String geschossName;
+  final Schlagworte schlagworte;
 
   /// Pin wurde gerade erst angelegt: „Abbrechen“ entfernt ihn wieder.
   final bool neu;
@@ -36,6 +45,9 @@ class _PinSeiteState extends State<PinSeite> {
   late double? _richtung = widget.pin.richtung;
   late final _notiz = TextEditingController(text: widget.pin.notiz);
   final _neueFotos = <String>{};
+  late final Map<Kategorie, String?> _schlagworte = {for (final k in Kategorie.values) k: widget.pin.schlagwort(k)};
+
+  bool get _schlagworteGeaendert => Kategorie.values.any((k) => _schlagworte[k] != _pin.schlagwort(k));
 
   @override
   void initState() {
@@ -49,7 +61,8 @@ class _PinSeiteState extends State<PinSeite> {
     super.dispose();
   }
 
-  bool get _geaendert => _richtung != _pin.richtung || _notiz.text.trim() != _pin.notiz || _neueFotos.isNotEmpty;
+  bool get _geaendert =>
+      _schlagworteGeaendert || _richtung != _pin.richtung || _notiz.text.trim() != _pin.notiz || _neueFotos.isNotEmpty;
 
   Future<void> _fotosLaden() async {
     final liste = await widget.store.fotos(_pin.id);
@@ -60,6 +73,60 @@ class _PinSeiteState extends State<PinSeite> {
     if (_richtung != _pin.richtung) await widget.store.pinRichtung(_pin.id, _richtung);
     final text = _notiz.text.trim();
     if (text != _pin.notiz) await widget.store.pinNotiz(_pin.id, text);
+    if (_schlagworteGeaendert) await widget.store.pinSchlagworte(_pin.id, _schlagworte);
+  }
+
+  static const _neuWert = '\u0000neu';
+
+  Future<void> _schlagwortGewaehlt(Kategorie k, String? wert) async {
+    if (wert == _neuWert) {
+      final werte = await texteAbfragen(
+        context,
+        titel: '${k.titel} hinzufügen',
+        felder: const ['Name'],
+        bestaetigen: 'Hinzufügen',
+      );
+      if (werte == null) return;
+      await widget.schlagworte.hinzufuegen(k, werte[0]);
+      wert = werte[0].trim();
+    }
+    setState(() => _schlagworte[k] = wert);
+  }
+
+  Widget _schlagwortFeld(Kategorie k) {
+    final aktuell = _schlagworte[k];
+    final werte = [...widget.schlagworte.werte(k)];
+    if (aktuell != null && !werte.contains(aktuell)) werte.insert(0, aktuell);
+    Widget punkt(String w) => k == Kategorie.zustand
+        ? Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: CircleAvatar(radius: 6, backgroundColor: Color(widget.schlagworte.farbe(w) ?? 0xFF9E9E9E)),
+          )
+        : const SizedBox.shrink();
+    return DropdownButtonFormField<String?>(
+      key: ValueKey('schlagwort-${k.spalte}-$aktuell'),
+      initialValue: aktuell,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: k.titel, border: const OutlineInputBorder(), isDense: true),
+      items: [
+        const DropdownMenuItem<String?>(value: null, child: Text('–')),
+        for (final w in werte)
+          DropdownMenuItem<String?>(
+            value: w,
+            child: Row(
+              children: [
+                punkt(w),
+                Flexible(child: Text(w)),
+              ],
+            ),
+          ),
+        const DropdownMenuItem<String?>(
+          value: _neuWert,
+          child: Text('Neu …', style: TextStyle(fontStyle: FontStyle.italic)),
+        ),
+      ],
+      onChanged: (w) => _schlagwortGewaehlt(k, w),
+    );
   }
 
   Future<void> _speichern() async {
@@ -219,6 +286,22 @@ class _PinSeiteState extends State<PinSeite> {
                 style: theme.textTheme.bodySmall,
               ),
             ],
+            const Divider(height: 32),
+            Text('Schlagworte', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, box) {
+                final breit = box.maxWidth > 560;
+                final felder = [for (final k in Kategorie.values) _schlagwortFeld(k)];
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final f in felder) SizedBox(width: breit ? (box.maxWidth - 12) / 2 : box.maxWidth, child: f),
+                  ],
+                );
+              },
+            ),
             const Divider(height: 32),
             Text('Blickrichtung: ${richtungText(_richtung)}', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),

@@ -78,20 +78,31 @@ class _ProjektSeiteState extends State<ProjektSeite> {
   Future<void> _planOeffnen(Geschoss geschoss) async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => PlanSeite(store: _store!, geschoss: geschoss)),
+      MaterialPageRoute<void>(
+        builder: (_) => PlanSeite(store: _store!, geschoss: geschoss, schlagworte: widget.ablage.schlagworte),
+      ),
     );
     await _laden();
   }
 
   Future<void> _umbenennen(Geschoss geschoss) async {
-    final werte = await texteAbfragen(context, titel: 'Plan umbenennen', felder: const ['Name'], startwerte: [geschoss.name]);
+    final werte = await texteAbfragen(
+      context,
+      titel: 'Plan umbenennen',
+      felder: const ['Name'],
+      startwerte: [geschoss.name],
+    );
     if (werte == null) return;
     await _store!.geschossUmbenennen(geschoss.id, werte[0]);
     await _laden();
   }
 
   Future<void> _loeschen(Geschoss geschoss) async {
-    final ok = await bestaetigen(context, titel: 'Plan löschen?', text: '„${geschoss.name}“ wird aus dem Projekt entfernt.');
+    final ok = await bestaetigen(
+      context,
+      titel: 'Plan löschen?',
+      text: '„${geschoss.name}“ wird aus dem Projekt entfernt.',
+    );
     if (!ok) return;
     await _store!.geschossLoeschen(geschoss.id);
     await _laden();

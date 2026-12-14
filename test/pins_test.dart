@@ -84,17 +84,23 @@ void main() {
   test('Datenbank aus Etappe 1 wird auf Version 2 aktualisiert', () async {
     final ordner = p.join(tmp.path, 'alt');
     await Directory(ordner).create();
-    final alt = await databaseFactoryFfi.openDatabase(p.join(ordner, ProjektStore.dbName),
-        options: OpenDatabaseOptions(
-          version: 1,
-          onCreate: (db, _) async {
-            await db.execute('CREATE TABLE meta (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL, '
-                'geaendert_am TEXT NOT NULL, geaendert_von TEXT NOT NULL)');
-            await db.execute('CREATE TABLE geschosse (id TEXT PRIMARY KEY, name TEXT NOT NULL, '
-                'sortierung INTEGER NOT NULL, plan_datei TEXT, plan_breite INTEGER, plan_hoehe INTEGER, '
-                'geaendert_am TEXT NOT NULL, geaendert_von TEXT NOT NULL, geloescht INTEGER NOT NULL DEFAULT 0)');
-          },
-        ));
+    final alt = await databaseFactoryFfi.openDatabase(
+      p.join(ordner, ProjektStore.dbName),
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE meta (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL, '
+            'geaendert_am TEXT NOT NULL, geaendert_von TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE geschosse (id TEXT PRIMARY KEY, name TEXT NOT NULL, '
+            'sortierung INTEGER NOT NULL, plan_datei TEXT, plan_breite INTEGER, plan_hoehe INTEGER, '
+            'geaendert_am TEXT NOT NULL, geaendert_von TEXT NOT NULL, geloescht INTEGER NOT NULL DEFAULT 0)',
+          );
+        },
+      ),
+    );
     await alt.close();
     final store = await ProjektStore.oeffnen(ordner, 'geraet');
     final g = await store.geschossAnlegen('EG');

@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../update/update_dialog.dart';
 import 'dialoge.dart';
 import 'projekt_seite.dart';
+import 'schlagworte_seite.dart';
 
 class ProjekteSeite extends StatefulWidget {
   const ProjekteSeite({super.key, required this.ablage});
@@ -48,7 +49,9 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
   Future<void> _oeffnen(ProjektInfo projekt) async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => ProjektSeite(ablage: widget.ablage, projekt: projekt)),
+      MaterialPageRoute<void>(
+        builder: (_) => ProjektSeite(ablage: widget.ablage, projekt: projekt),
+      ),
     );
     _laden();
   }
@@ -86,6 +89,14 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
       appBar: AppBar(
         title: const Text('Bautagebuch – Projekte'),
         actions: [
+          IconButton(
+            tooltip: 'Schlagwortlisten',
+            icon: const Icon(Icons.sell_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => SchlagworteSeite(schlagworte: widget.ablage.schlagworte)),
+            ),
+          ),
           IconButton(
             tooltip: 'Nach Updates suchen',
             icon: const Icon(Icons.system_update),

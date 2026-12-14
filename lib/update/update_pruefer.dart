@@ -47,9 +47,9 @@ class UpdatePruefer {
   }
 
   static VerfuegbaresUpdate ausJson(Map<String, dynamic> json) => VerfuegbaresUpdate(
-        build: (json['build'] as num).toInt(),
-        apkUrl: json['apk'] as String,
-        zipUrl: json['zip'] as String,
-        seite: (json['seite'] as String?) ?? releaseSeite,
-      );
+    build: (json['build'] as num).toInt(),
+    apkUrl: json['apk'] as String,
+    zipUrl: json['zip'] as String,
+    seite: (json['seite'] as String?) ?? releaseSeite,
+  );
 }

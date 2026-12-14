@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:bautagebuch/data/ablage.dart';
 import 'package:bautagebuch/data/projekt_store.dart';
+import 'package:bautagebuch/data/schlagworte.dart';
 import 'package:bautagebuch/ui/format.dart';
 import 'package:bautagebuch/ui/pin_marker.dart';
 import 'package:bautagebuch/ui/pin_seite.dart';
@@ -55,15 +56,24 @@ void main() {
       store = await ablage.oeffnen(await ablage.projektAnlegen(name: 'P'));
       final g = await store.geschossAnlegen('EG');
       // Plan-Seitenverhältnis 2:1 (Bildinhalt im Test klein).
-      geschoss = await store.planSpeichern(g.id,
-          bytes: Uint8List.fromList(img.encodePng(img.Image(width: 20, height: 10))), endung: 'png', breite: 2000, hoehe: 1000);
+      geschoss = await store.planSpeichern(
+        g.id,
+        bytes: Uint8List.fromList(img.encodePng(img.Image(width: 20, height: 10))),
+        endung: 'png',
+        breite: 2000,
+        hoehe: 1000,
+      );
     });
 
     tester.view.physicalSize = const Size(1000, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(MaterialApp(home: PlanSeite(store: store, geschoss: geschoss)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlanSeite(store: store, geschoss: geschoss, schlagworte: Schlagworte.standard()),
+      ),
+    );
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pump();
 
@@ -84,8 +94,11 @@ void main() {
     expect(pins.single.y, closeTo(0.75, 0.01));
 
     // Notiz eintragen, speichern: zurück auf dem Plan, Marker sichtbar.
-    await tester.scrollUntilVisible(find.byType(TextField), 200,
-        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await tester.scrollUntilVisible(
+      find.byType(TextField),
+      200,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+    );
     await tester.enterText(find.byType(TextField), 'Riss');
     await tester.tap(find.text('Speichern'));
     await warteAuf(tester, find.byType(PinMarker));
@@ -95,8 +108,11 @@ void main() {
     // Bestehenden Pin öffnen, Notiz ändern, Abbrechen: Änderung wird verworfen.
     await tester.tapAt(tester.getCenter(find.byType(PinMarker)));
     await warteAuf(tester, find.byType(PinSeite));
-    await tester.scrollUntilVisible(find.byType(TextField), 200,
-        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await tester.scrollUntilVisible(
+      find.byType(TextField),
+      200,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+    );
     await tester.enterText(find.byType(TextField), 'Anders');
     await tester.tap(find.text('Abbrechen'));
     await tester.pumpAndSettle();
@@ -115,6 +131,73 @@ void main() {
     await warteBisWeg(tester, find.byType(PinSeite));
     await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
     expect(pins.length, 1);
+
+    await tester.runAsync(() async {
+      await store.schliessen();
+      await tmp.delete(recursive: true);
+    });
+  });
+
+  testWidgets('Zustand am Pin wählen und speichern, Filter blendet Pins aus', (tester) async {
+    late Directory tmp;
+    late ProjektStore store;
+    late dynamic plan;
+    late dynamic pin;
+    await tester.runAsync(() async {
+      tmp = await Directory.systemTemp.createTemp('bautagebuch_sw_ui');
+      final ablage = Ablage(tmp.path);
+      await ablage.init();
+      store = await ablage.oeffnen(await ablage.projektAnlegen(name: 'P'));
+      final g = await store.geschossAnlegen('Heizung');
+      plan = await store.planSpeichern(
+        g.id,
+        bytes: Uint8List.fromList(img.encodePng(img.Image(width: 20, height: 10))),
+        endung: 'png',
+        breite: 2000,
+        hoehe: 1000,
+      );
+      pin = await store.pinAnlegen(g.id, x: 0.5, y: 0.5);
+      await store.pinAnlegen(g.id, x: 0.2, y: 0.2);
+    });
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sw = Schlagworte.standard();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PinSeite(store: store, pin: pin, geschossName: 'Heizung', schlagworte: sw),
+      ),
+    );
+    await warteAuf(tester, find.text('Zustand'));
+    await tester.tap(find.text('Zustand'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mangel').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speichern'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    late List pins;
+    await tester.runAsync(() async => pins = await store.pins(plan.id as String));
+    expect(pins.firstWhere((p) => p.id == pin.id).zustand, 'Mangel');
+
+    // Plan zeigt Legende; Filter auf „Mangel“ lässt nur einen Pin übrig.
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        home: PlanSeite(store: store, geschoss: plan, schlagworte: sw),
+      ),
+    );
+    await warteAuf(tester, find.byType(PinMarker));
+    expect(find.byType(PinMarker), findsNWidgets(2));
+    expect(find.text('Mangel (1)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Mangel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PinMarker), findsOneWidget);
+    expect(find.textContaining('1 von 2 Pins sichtbar'), findsOneWidget);
 
     await tester.runAsync(() async {
       await store.schliessen();

@@ -42,10 +42,7 @@ class BautagebuchApp extends StatelessWidget {
     return MaterialApp(
       title: 'Bautagebuch',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E6B4F)),
-        useMaterial3: true,
-      ),
+      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E6B4F)), useMaterial3: true),
       home: ProjekteSeite(ablage: ablage),
     );
   }

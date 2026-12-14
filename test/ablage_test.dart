@@ -60,8 +60,13 @@ void main() {
     expect((await store.geschosse()).map((g) => g.name), ['Erdgeschoss', '1. OG']);
     expect(eg.hatPlan, isFalse);
 
-    final mitPlan = await store.planSpeichern(eg.id,
-        bytes: Uint8List.fromList([1, 2, 3]), endung: 'png', breite: 800, hoehe: 600);
+    final mitPlan = await store.planSpeichern(
+      eg.id,
+      bytes: Uint8List.fromList([1, 2, 3]),
+      endung: 'png',
+      breite: 800,
+      hoehe: 600,
+    );
     expect(mitPlan.hatPlan, isTrue);
     expect(mitPlan.planBreite, 800);
     expect(File(store.planPfad(mitPlan)).readAsBytesSync(), [1, 2, 3]);

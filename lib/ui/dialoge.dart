@@ -44,7 +44,12 @@ Future<List<String>?> texteAbfragen(
   );
 }
 
-Future<bool> bestaetigen(BuildContext context, {required String titel, required String text, String ja = 'Löschen'}) async {
+Future<bool> bestaetigen(
+  BuildContext context, {
+  required String titel,
+  required String text,
+  String ja = 'Löschen',
+}) async {
   final ergebnis = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(

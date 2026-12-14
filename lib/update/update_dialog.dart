@@ -34,7 +34,7 @@ Future<void> nachUpdateSuchen(BuildContext context, {bool still = false}) async 
         Platform.isAndroid
             ? 'Build ${update!.build} ist verfügbar. Jetzt herunterladen und installieren? Deine Projekte bleiben erhalten.'
             : 'Build ${update!.build} ist verfügbar. Die Download-Seite wird im Browser geöffnet. '
-                'Programm schließen, ZIP entpacken und den alten Ordner ersetzen. Deine Projekte bleiben erhalten.',
+                  'Programm schließen, ZIP entpacken und den alten Ordner ersetzen. Deine Projekte bleiben erhalten.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Später')),
@@ -62,10 +62,7 @@ Future<void> _androidInstallieren(BuildContext context, VerfuegbaresUpdate updat
           const CircularProgressIndicator(),
           const SizedBox(width: 24),
           Expanded(
-            child: ValueListenableBuilder<String>(
-              valueListenable: fortschritt,
-              builder: (_, text, _) => Text(text),
-            ),
+            child: ValueListenableBuilder<String>(valueListenable: fortschritt, builder: (_, text, _) => Text(text)),
           ),
         ],
       ),

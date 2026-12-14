@@ -58,9 +58,7 @@ class _FotoSeiteState extends State<FotoSeite> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: Text('${_index + 1} / ${_fotos.length} · ${datumZeit(foto.aufgenommenAm)}'),
-        actions: [
-          IconButton(tooltip: 'Foto löschen', icon: const Icon(Icons.delete_outline), onPressed: _loeschen),
-        ],
+        actions: [IconButton(tooltip: 'Foto löschen', icon: const Icon(Icons.delete_outline), onPressed: _loeschen)],
       ),
       body: Stack(
         children: [
@@ -70,9 +68,7 @@ class _FotoSeiteState extends State<FotoSeite> {
             onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (_, i) => InteractiveViewer(
               maxScale: 8,
-              child: Center(
-                child: Image.file(File(widget.store.fotoPfad(_fotos[i])), fit: BoxFit.contain),
-              ),
+              child: Center(child: Image.file(File(widget.store.fotoPfad(_fotos[i])), fit: BoxFit.contain)),
             ),
           ),
           if (!Platform.isAndroid && _fotos.length > 1) ...[

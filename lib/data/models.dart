@@ -1,6 +1,10 @@
 /// Datenmodelle der App.
 library;
 
+import 'schlagworte.dart';
+
+export 'schlagworte.dart' show Kategorie;
+
 class ProjektInfo {
   ProjektInfo({
     required this.id,
@@ -41,13 +45,13 @@ class Geschoss {
   bool get hatPlan => planDatei != null;
 
   factory Geschoss.ausZeile(Map<String, Object?> z) => Geschoss(
-        id: z['id'] as String,
-        name: z['name'] as String,
-        sortierung: z['sortierung'] as int,
-        planDatei: z['plan_datei'] as String?,
-        planBreite: z['plan_breite'] as int?,
-        planHoehe: z['plan_hoehe'] as int?,
-      );
+    id: z['id'] as String,
+    name: z['name'] as String,
+    sortierung: z['sortierung'] as int,
+    planDatei: z['plan_datei'] as String?,
+    planBreite: z['plan_breite'] as int?,
+    planHoehe: z['plan_hoehe'] as int?,
+  );
 }
 
 /// Ein Punkt auf dem Grundriss, an dem fotografiert wurde.
@@ -61,6 +65,10 @@ class Pin {
     this.richtung,
     this.notiz = '',
     required this.erstelltAm,
+    this.gewerk,
+    this.bauteil,
+    this.anlage,
+    this.zustand,
   });
 
   final String id;
@@ -78,16 +86,43 @@ class Pin {
   final String notiz;
   final DateTime erstelltAm;
 
+  // Schlagworte (Etappe 3), jeweils höchstens ein Wert.
+  final String? gewerk;
+  final String? bauteil;
+  final String? anlage;
+  final String? zustand;
+
+  String? schlagwort(Kategorie k) => switch (k) {
+    Kategorie.gewerk => gewerk,
+    Kategorie.bauteil => bauteil,
+    Kategorie.anlage => anlage,
+    Kategorie.zustand => zustand,
+  };
+
   factory Pin.ausZeile(Map<String, Object?> z) => Pin(
-        id: z['id'] as String,
-        geschossId: z['geschoss_id'] as String,
-        nummer: z['nummer'] as int,
-        x: (z['x'] as num).toDouble(),
-        y: (z['y'] as num).toDouble(),
-        richtung: (z['richtung'] as num?)?.toDouble(),
-        notiz: (z['notiz'] as String?) ?? '',
-        erstelltAm: DateTime.parse(z['erstellt_am'] as String).toLocal(),
-      );
+    id: z['id'] as String,
+    geschossId: z['geschoss_id'] as String,
+    nummer: z['nummer'] as int,
+    x: (z['x'] as num).toDouble(),
+    y: (z['y'] as num).toDouble(),
+    richtung: (z['richtung'] as num?)?.toDouble(),
+    notiz: (z['notiz'] as String?) ?? '',
+    erstelltAm: DateTime.parse(z['erstellt_am'] as String).toLocal(),
+    gewerk: z['gewerk'] as String?,
+    bauteil: z['bauteil'] as String?,
+    anlage: z['anlage'] as String?,
+    zustand: z['zustand'] as String?,
+  );
+}
+
+/// Zusatzinfos eines Pins für Anzeige und Filter.
+class PinInfo {
+  PinInfo({required this.fotoAnzahl, this.erstesFoto});
+
+  final int fotoAnzahl;
+
+  /// Aufnahmezeitpunkt des ältesten Fotos.
+  final DateTime? erstesFoto;
 }
 
 class Foto {
@@ -108,10 +143,10 @@ class Foto {
   final int sortierung;
 
   factory Foto.ausZeile(Map<String, Object?> z) => Foto(
-        id: z['id'] as String,
-        pinId: z['pin_id'] as String,
-        datei: z['datei'] as String,
-        aufgenommenAm: DateTime.parse(z['aufgenommen_am'] as String).toLocal(),
-        sortierung: z['sortierung'] as int,
-      );
+    id: z['id'] as String,
+    pinId: z['pin_id'] as String,
+    datei: z['datei'] as String,
+    aufgenommenAm: DateTime.parse(z['aufgenommen_am'] as String).toLocal(),
+    sortierung: z['sortierung'] as int,
+  );
 }

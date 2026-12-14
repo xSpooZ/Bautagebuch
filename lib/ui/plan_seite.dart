@@ -4,9 +4,12 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/plan_filter.dart';
 import '../data/plan_import.dart';
 import '../data/projekt_store.dart';
+import '../data/schlagworte.dart';
 import 'dialoge.dart';
+import 'filter_sheet.dart';
 import 'foto_quellen.dart';
 import 'grundriss_import.dart';
 import 'pin_marker.dart';
@@ -15,10 +18,11 @@ import 'pin_seite.dart';
 /// Grundriss mit Pins. Antippen setzt einen neuen Pin, am PC können Fotos
 /// direkt auf den Plan gezogen werden.
 class PlanSeite extends StatefulWidget {
-  const PlanSeite({super.key, required this.store, required this.geschoss});
+  const PlanSeite({super.key, required this.store, required this.geschoss, required this.schlagworte});
 
   final ProjektStore store;
   final Geschoss geschoss;
+  final Schlagworte schlagworte;
 
   @override
   State<PlanSeite> createState() => _PlanSeiteState();
@@ -28,7 +32,10 @@ class _PlanSeiteState extends State<PlanSeite> {
   late Geschoss _geschoss = widget.geschoss;
   final _transform = TransformationController();
   List<Pin> _pins = [];
-  Map<String, int> _fotoAnzahl = {};
+  Map<String, PinInfo> _infos = {};
+  final _filter = PlanFilter();
+
+  List<Pin> get _sichtbar => _pins.where((p) => _filter.passt(p, _infos[p.id])).toList();
 
   /// Pin, der gerade verschoben wird (nächstes Antippen setzt die neue Position).
   Pin? _verschieben;
@@ -54,11 +61,11 @@ class _PlanSeiteState extends State<PlanSeite> {
 
   Future<void> _laden() async {
     final pins = await widget.store.pins(_geschoss.id);
-    final anzahl = await widget.store.fotoAnzahl(_geschoss.id);
+    final infos = await widget.store.pinInfos(_geschoss.id);
     if (mounted) {
       setState(() {
         _pins = pins;
-        _fotoAnzahl = anzahl;
+        _infos = infos;
       });
     }
   }
@@ -75,10 +82,7 @@ class _PlanSeiteState extends State<PlanSeite> {
   Offset? _relativ(Offset lokal) {
     final szene = _transform.toScene(lokal);
     if (!_planRect.contains(szene)) return null;
-    return Offset(
-      (szene.dx - _planRect.left) / _planRect.width,
-      (szene.dy - _planRect.top) / _planRect.height,
-    );
+    return Offset((szene.dx - _planRect.left) / _planRect.width, (szene.dy - _planRect.top) / _planRect.height);
   }
 
   Future<void> _tippen(Offset lokal) async {
@@ -148,13 +152,56 @@ class _PlanSeiteState extends State<PlanSeite> {
   Future<void> _pinOeffnen(Pin pin, {bool neu = false}) async {
     final aktion = await Navigator.push<PinAktion>(
       context,
-      MaterialPageRoute(builder: (_) => PinSeite(store: widget.store, pin: pin, geschossName: _geschoss.name, neu: neu)),
+      MaterialPageRoute(
+        builder: (_) => PinSeite(
+          store: widget.store,
+          pin: pin,
+          geschossName: _geschoss.name,
+          schlagworte: widget.schlagworte,
+          neu: neu,
+        ),
+      ),
     );
     await _laden();
     if (aktion == PinAktion.verschieben && mounted) {
       final aktuell = _pins.where((p) => p.id == pin.id).firstOrNull;
       setState(() => _verschieben = aktuell);
     }
+  }
+
+  Future<void> _filterOeffnen() async {
+    await zeigeFilter(context, filter: _filter, pins: _pins, infos: _infos, schlagworte: widget.schlagworte);
+    if (mounted) setState(() {});
+  }
+
+  /// Zustände, die auf diesem Plan vorkommen, mit ihrer Farbe.
+  Widget _legende() {
+    final zustaende = <String>{for (final p in _pins) ?p.zustand};
+    if (zustaende.isEmpty) return const SizedBox.shrink();
+    final reihenfolge = widget.schlagworte.werte(Kategorie.zustand);
+    final sortiert = zustaende.toList()
+      ..sort((a, b) {
+        final ia = reihenfolge.indexOf(a), ib = reihenfolge.indexOf(b);
+        return (ia < 0 ? 999 : ia).compareTo(ib < 0 ? 999 : ib);
+      });
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Wrap(
+        spacing: 14,
+        runSpacing: 4,
+        children: [
+          for (final z in sortiert)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(radius: 6, backgroundColor: Color(widget.schlagworte.farbe(z) ?? 0xFF9E9E9E)),
+                const SizedBox(width: 6),
+                Text('$z (${_pins.where((p) => p.zustand == z).length})', style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _dateienAbgelegt(DropDoneDetails details) async {
@@ -166,8 +213,7 @@ class _PlanSeiteState extends State<PlanSeite> {
     }
     final bilder = [
       for (final f in details.files)
-        if (PlanImport.bildEndungen.any((e) => f.name.toLowerCase().endsWith('.$e')))
-          await BildQuelle.ausXFile(f),
+        if (PlanImport.bildEndungen.any((e) => f.name.toLowerCase().endsWith('.$e'))) await BildQuelle.ausXFile(f),
     ];
     if (bilder.isEmpty) {
       if (mounted) meldung(context, 'Nur JPG- und PNG-Fotos können abgelegt werden.');
@@ -184,6 +230,15 @@ class _PlanSeiteState extends State<PlanSeite> {
       appBar: AppBar(
         title: Text(g.name),
         actions: [
+          IconButton(
+            tooltip: 'Filter',
+            icon: Badge(
+              isLabelVisible: _filter.aktiv,
+              label: Text('${_filter.anzahlAktiv}'),
+              child: Icon(_filter.aktiv ? Icons.filter_alt : Icons.filter_alt_outlined),
+            ),
+            onPressed: _filterOeffnen,
+          ),
           IconButton(
             tooltip: 'Ansicht zurücksetzen',
             icon: const Icon(Icons.fit_screen),
@@ -203,7 +258,21 @@ class _PlanSeiteState extends State<PlanSeite> {
                       TextButton(onPressed: () => setState(() => _verschieben = null), child: const Text('Abbrechen')),
                     ],
                   ),
+                if (_filter.aktiv)
+                  Material(
+                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.filter_alt),
+                      title: Text('Filter aktiv: ${_sichtbar.length} von ${_pins.length} Pins sichtbar'),
+                      trailing: TextButton(
+                        onPressed: () => setState(_filter.zuruecksetzen),
+                        child: const Text('Zurücksetzen'),
+                      ),
+                    ),
+                  ),
                 Expanded(child: _plan(g)),
+                _legende(),
                 if (_pins.isEmpty && _verschieben == null)
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -225,8 +294,8 @@ class _PlanSeiteState extends State<PlanSeite> {
         final ansicht = Size(box.maxWidth, box.maxHeight);
         final faktor = [ansicht.width / g.planBreite!, ansicht.height / g.planHoehe!].reduce((a, b) => a < b ? a : b);
         final planGroesse = Size(g.planBreite! * faktor, g.planHoehe! * faktor);
-        _planRect = Offset((ansicht.width - planGroesse.width) / 2, (ansicht.height - planGroesse.height) / 2) &
-            planGroesse;
+        _planRect =
+            Offset((ansicht.width - planGroesse.width) / 2, (ansicht.height - planGroesse.height) / 2) & planGroesse;
 
         final inhalt = GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -276,6 +345,11 @@ class _PlanSeiteState extends State<PlanSeite> {
     );
   }
 
+  Color? _farbe(Pin pin) {
+    final f = widget.schlagworte.farbe(pin.zustand);
+    return f == null ? null : Color(f);
+  }
+
   List<Widget> _pinWidgets() {
     final zoom = _transform.value.getMaxScaleOnAxis();
     const m = PinMarker.groesse;
@@ -283,15 +357,15 @@ class _PlanSeiteState extends State<PlanSeite> {
         Offset(_planRect.left + x * _planRect.width, _planRect.top + y * _planRect.height);
 
     Widget platzieren(Offset p, Widget kind) => Positioned(
-          left: p.dx - m / 2,
-          top: p.dy - m / 2,
-          width: m,
-          height: m,
-          child: Transform.scale(scale: 1 / zoom, child: kind),
-        );
+      left: p.dx - m / 2,
+      top: p.dy - m / 2,
+      width: m,
+      height: m,
+      child: Transform.scale(scale: 1 / zoom, child: kind),
+    );
 
     return [
-      for (final pin in _pins)
+      for (final pin in _sichtbar)
         platzieren(
           punkt(pin.x, pin.y),
           Stack(
@@ -301,7 +375,8 @@ class _PlanSeiteState extends State<PlanSeite> {
                 child: PinMarker(
                   nummer: pin.nummer,
                   richtung: pin.richtung,
-                  fotoAnzahl: _fotoAnzahl[pin.id] ?? 0,
+                  farbe: _farbe(pin),
+                  fotoAnzahl: _infos[pin.id]?.fotoAnzahl ?? 0,
                   markiert: _verschieben?.id == pin.id,
                 ),
               ),
