@@ -138,6 +138,9 @@ void main() {
     await tester.runAsync(() async => pins = await store.pins(geschoss.id as String));
     expect(pins.length, 1);
 
+    // Laufende Ladevorgänge der Seite abwarten, Seite entfernen, dann erst schließen.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {
       await store.schliessen();
       await tmp.delete(recursive: true);
@@ -205,6 +208,9 @@ void main() {
     expect(find.byType(PinMarker), findsOneWidget);
     expect(find.textContaining('1 von 2 Pins sichtbar'), findsOneWidget);
 
+    // Laufende Ladevorgänge der Seite abwarten, Seite entfernen, dann erst schließen.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {
       await store.schliessen();
       await tmp.delete(recursive: true);
