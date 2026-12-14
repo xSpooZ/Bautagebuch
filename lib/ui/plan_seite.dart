@@ -342,7 +342,9 @@ class _PlanSeiteState extends State<PlanSeite> {
         );
 
         return ColoredBox(
-          color: _ziehtDatei ? Colors.green.shade100 : Colors.grey.shade200,
+          color: _ziehtDatei
+              ? Theme.of(context).colorScheme.primaryContainer
+              : Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Platform.isAndroid
               ? inhalt
               : DropTarget(

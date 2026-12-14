@@ -8,7 +8,7 @@ import '../sync/kopplung.dart';
 import 'abgleich_seite.dart';
 import 'dialoge.dart';
 import 'projekt_seite.dart';
-import 'schlagworte_seite.dart';
+import 'einstellungen_seite.dart';
 
 class ProjekteSeite extends StatefulWidget {
   const ProjekteSeite({super.key, required this.ablage, this.server, this.kopplung});
@@ -114,17 +114,17 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
             ),
           ),
           IconButton(
-            tooltip: 'Schlagwortlisten',
-            icon: const Icon(Icons.sell_outlined),
+            tooltip: 'Einstellungen',
+            icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute<void>(builder: (_) => SchlagworteSeite(schlagworte: widget.ablage.schlagworte)),
+              MaterialPageRoute<void>(
+                builder: (_) => EinstellungenSeite(
+                  einstellungen: widget.ablage.einstellungen,
+                  schlagworte: widget.ablage.schlagworte,
+                ),
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Nach Updates suchen',
-            icon: const Icon(Icons.system_update),
-            onPressed: () => nachUpdateSuchen(context),
           ),
         ],
       ),

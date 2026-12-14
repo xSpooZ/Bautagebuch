@@ -1,0 +1,20 @@
+import 'dart:io';
+
+import 'package:bautagebuch/data/einstellungen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  test('Design wird gespeichert und wieder geladen', () async {
+    final tmp = await Directory.systemTemp.createTemp('einst');
+    final a = Einstellungen(tmp.path);
+    await a.laden();
+    expect(a.design.value, ThemeMode.system);
+    await a.designSetzen(ThemeMode.dark);
+
+    final b = Einstellungen(tmp.path);
+    await b.laden();
+    expect(b.design.value, ThemeMode.dark);
+    await tmp.delete(recursive: true);
+  });
+}

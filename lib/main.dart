@@ -51,6 +51,11 @@ Future<String> _wurzelOrdner() async {
 /// Für Meldungen, die nicht von einer bestimmten Seite kommen (z. B. Abgleich am PC).
 final meldungen = GlobalKey<ScaffoldMessengerState>();
 
+ThemeData _thema(Brightness helligkeit) => ThemeData(
+  colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E6B4F), brightness: helligkeit),
+  useMaterial3: true,
+);
+
 class BautagebuchApp extends StatelessWidget {
   const BautagebuchApp({super.key, required this.ablage, this.server, this.kopplung});
 
@@ -60,12 +65,17 @@ class BautagebuchApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Bautagebuch',
-      debugShowCheckedModeBanner: false,
-      scaffoldMessengerKey: meldungen,
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E6B4F)), useMaterial3: true),
-      home: ProjekteSeite(ablage: ablage, server: server, kopplung: kopplung),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ablage.einstellungen.design,
+      builder: (context, modus, _) => MaterialApp(
+        title: 'Bautagebuch',
+        debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: meldungen,
+        themeMode: modus,
+        theme: _thema(Brightness.light),
+        darkTheme: _thema(Brightness.dark),
+        home: ProjekteSeite(ablage: ablage, server: server, kopplung: kopplung),
+      ),
     );
   }
 }

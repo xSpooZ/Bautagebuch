@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import 'models.dart';
 import 'projekt_store.dart';
+import 'einstellungen.dart';
 import 'schlagworte.dart';
 
 /// Verwaltet den Wurzelordner, in dem alle Projekte als Unterordner liegen.
@@ -19,11 +20,14 @@ import 'schlagworte.dart';
 ///   Projekte/<projekt-id>/ ein Ordner pro Projekt, siehe [ProjektStore]
 /// ```
 class Ablage {
-  Ablage(this.wurzel);
+  Ablage(this.wurzel) : einstellungen = Einstellungen(wurzel);
 
   final String wurzel;
   String? _geraetId;
   Schlagworte? _schlagworte;
+
+  /// Geräteeigene Einstellungen (Design usw.).
+  final Einstellungen einstellungen;
 
   /// Schlagwortlisten für alle Projekte.
   Schlagworte get schlagworte => _schlagworte ?? (throw StateError('Ablage.init() wurde nicht aufgerufen'));
@@ -41,6 +45,7 @@ class Ablage {
       await datei.writeAsString(jsonEncode({'id': _geraetId}));
     }
     _schlagworte = await Schlagworte.laden(p.join(wurzel, 'schlagworte.json'));
+    await einstellungen.laden();
   }
 
   String get geraetId {
