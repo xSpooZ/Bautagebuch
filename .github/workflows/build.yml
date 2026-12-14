@@ -87,8 +87,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          BASIS="https://github.com/${{ github.repository }}/releases/download/neueste-version"
+          cat > version.json <<JSON
+          {"build": ${{ github.run_number }}, "apk": "$BASIS/Bautagebuch-Android.apk", "zip": "$BASIS/Bautagebuch-Windows.zip", "seite": "https://github.com/${{ github.repository }}/releases/tag/neueste-version"}
+          JSON
+          cat version.json
           gh release delete neueste-version --yes --cleanup-tag || true
-          gh release create neueste-version Bautagebuch-Android.apk Bautagebuch-Windows.zip \
+          gh release create neueste-version Bautagebuch-Android.apk Bautagebuch-Windows.zip version.json \
             --target "${{ github.sha }}" \
             --title "Neueste Version (Build ${{ github.run_number }})" \
             --notes "Automatisch gebaut aus Commit ${{ github.sha }}. Android: APK aufs Handy laden und installieren. Windows: ZIP entpacken und bautagebuch.exe starten."

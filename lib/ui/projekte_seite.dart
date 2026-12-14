@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/ablage.dart';
 import '../data/models.dart';
+import '../update/update_dialog.dart';
 import 'dialoge.dart';
 import 'projekt_seite.dart';
 
@@ -21,6 +22,10 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
   void initState() {
     super.initState();
     _laden();
+    // Beim Start still nach Updates suchen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) nachUpdateSuchen(context, still: true);
+    });
   }
 
   void _laden() {
@@ -78,7 +83,16 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Bautagebuch – Projekte')),
+      appBar: AppBar(
+        title: const Text('Bautagebuch – Projekte'),
+        actions: [
+          IconButton(
+            tooltip: 'Nach Updates suchen',
+            icon: const Icon(Icons.system_update),
+            onPressed: () => nachUpdateSuchen(context),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _neu,
         icon: const Icon(Icons.add),
