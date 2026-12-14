@@ -12,7 +12,7 @@ Unter **Releases → „Neueste Version“** liegen nach jedem Build:
 - `Bautagebuch-Windows.zip`: entpacken, `bautagebuch.exe` starten. Beim ersten Start zeigt
   Windows SmartScreen eine Warnung („Weitere Informationen“ → „Trotzdem ausführen“).
 
-Updates: Das Programm prüft beim Start, ob es eine neue Version gibt. Unter Windows lädt es
+Updates: Das Programm prüft bei jedem Start, ob es eine neue Version gibt. Unter Windows lädt es
 sie nach einem Klick auf „Aktualisieren“ selbst, ersetzt sich und startet neu (ab Build 13). Dafür den
 entpackten Ordner an einer Stelle ablegen, an der du schreiben darfst (z. B. `C:\Users\<Name>\Bautagebuch`,
 nicht unter `C:\Programme`).
