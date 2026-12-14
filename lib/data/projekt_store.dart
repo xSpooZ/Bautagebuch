@@ -27,7 +27,7 @@ class ProjektStore {
   ProjektStore._(this.ordner, this._db, this._geraetId);
 
   static const dbName = 'projekt.db';
-  static const _schemaVersion = 3;
+  static const _schemaVersion = 4;
 
   /// Kann in Tests durch `databaseFactoryFfi` ersetzt werden.
   static DatabaseFactory? factoryOverride;
@@ -108,11 +108,26 @@ class ProjektStore {
       )''');
     await _schemaV2(db);
     await _schemaV3(db);
+    await _schemaV4(db);
   }
 
   static Future<void> _schemaAktualisieren(Database db, int alt, int neu) async {
     if (alt < 2) await _schemaV2(db);
     if (alt < 3) await _schemaV3(db);
+    if (alt < 4) await _schemaV4(db);
+  }
+
+  /// Mängel und Aufgaben an Pins.
+  static Future<void> _schemaV4(Database db) async {
+    await db.execute(
+      'CREATE TABLE maengel ('
+      'id TEXT PRIMARY KEY, pin_id TEXT NOT NULL, titel TEXT NOT NULL, '
+      "beschreibung TEXT NOT NULL DEFAULT '', frist TEXT, zustaendig TEXT NOT NULL DEFAULT '', "
+      'erledigt INTEGER NOT NULL DEFAULT 0, erledigt_am TEXT, erstellt_am TEXT NOT NULL, '
+      'geaendert_am TEXT NOT NULL, geaendert_von TEXT NOT NULL, '
+      'geloescht INTEGER NOT NULL DEFAULT 0)',
+    );
+    await db.execute('CREATE INDEX maengel_pin ON maengel (pin_id)');
   }
 
   /// Etappe 3: Schlagworte am Pin.
@@ -311,7 +326,118 @@ class ProjektStore {
     await _db.transaction((tx) async {
       await tx.update('pins', {'geloescht': 1, ..._stempel()}, where: 'id = ?', whereArgs: [id]);
       await tx.update('fotos', {'geloescht': 1, ..._stempel()}, where: 'pin_id = ?', whereArgs: [id]);
+      await tx.update('maengel', {'geloescht': 1, ..._stempel()}, where: 'pin_id = ?', whereArgs: [id]);
     });
+  }
+
+  // ------------------------------------------------------------------ Mängel
+
+  static String? _datum(DateTime? d) => d == null
+      ? null
+      : '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<List<Mangel>> maengel(String pinId) async {
+    final zeilen = await _db.query(
+      'maengel',
+      where: 'pin_id = ? AND geloescht = 0',
+      whereArgs: [pinId],
+      orderBy: 'erledigt, frist IS NULL, frist, erstellt_am',
+    );
+    return zeilen.map(Mangel.ausZeile).toList();
+  }
+
+  Future<Mangel> mangelAnlegen(
+    String pinId, {
+    required String titel,
+    String beschreibung = '',
+    DateTime? frist,
+    String zustaendig = '',
+  }) async {
+    final jetzt = _jetzt();
+    final zeile = {
+      'id': const Uuid().v4(),
+      'pin_id': pinId,
+      'titel': titel.trim(),
+      'beschreibung': beschreibung.trim(),
+      'frist': _datum(frist),
+      'zustaendig': zustaendig.trim(),
+      'erledigt': 0,
+      'erledigt_am': null,
+      'erstellt_am': jetzt,
+      'geaendert_am': jetzt,
+      'geaendert_von': _geraetId,
+      'geloescht': 0,
+    };
+    await _db.insert('maengel', zeile);
+    return Mangel.ausZeile(zeile);
+  }
+
+  Future<void> mangelAendern(
+    String id, {
+    required String titel,
+    required String beschreibung,
+    required DateTime? frist,
+    required String zustaendig,
+  }) => _db.update(
+    'maengel',
+    {
+      'titel': titel.trim(),
+      'beschreibung': beschreibung.trim(),
+      'frist': _datum(frist),
+      'zustaendig': zustaendig.trim(),
+      ..._stempel(),
+    },
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  Future<void> mangelErledigt(String id, bool erledigt) => _db.update(
+    'maengel',
+    {'erledigt': erledigt ? 1 : 0, 'erledigt_am': erledigt ? _jetzt() : null, ..._stempel()},
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  Future<void> mangelLoeschen(String id) =>
+      _db.update('maengel', {'geloescht': 1, ..._stempel()}, where: 'id = ?', whereArgs: [id]);
+
+  /// Anzahl offener Mängel je Pin eines Plans.
+  Future<Map<String, int>> offeneMaengel(String geschossId) async {
+    final zeilen = await _db.rawQuery(
+      'SELECT m.pin_id AS pin_id, COUNT(*) AS anzahl FROM maengel m JOIN pins p ON p.id = m.pin_id '
+      'WHERE p.geschoss_id = ? AND m.geloescht = 0 AND m.erledigt = 0 AND p.geloescht = 0 GROUP BY m.pin_id',
+      [geschossId],
+    );
+    return {for (final z in zeilen) z['pin_id'] as String: z['anzahl'] as int};
+  }
+
+  /// Alle Mängel des Projekts mit Pin und Plan.
+  Future<List<MangelEintrag>> alleMaengel() async {
+    final plaene = {for (final g in await geschosse()) g.id: g};
+    final pins = <String, Pin>{};
+    for (final g in plaene.values) {
+      for (final p in await this.pins(g.id)) {
+        pins[p.id] = p;
+      }
+    }
+    final zeilen = await _db.query(
+      'maengel',
+      where: 'geloescht = 0',
+      orderBy: 'erledigt, frist IS NULL, frist, erstellt_am',
+    );
+    return [
+      for (final z in zeilen)
+        if (pins[z['pin_id']] case final pin?)
+          if (plaene[pin.geschossId] case final plan?) MangelEintrag(Mangel.ausZeile(z), pin, plan),
+    ];
+  }
+
+  /// Bisher verwendete Zuständige, für Vorschläge.
+  Future<List<String>> zustaendige() async {
+    final zeilen = await _db.rawQuery(
+      "SELECT DISTINCT zustaendig FROM maengel WHERE geloescht = 0 AND zustaendig != '' ORDER BY zustaendig",
+    );
+    return [for (final z in zeilen) z['zustaendig'] as String];
   }
 
   // ------------------------------------------------------------------- Fotos
@@ -389,7 +515,13 @@ class ProjektStore {
   // ------------------------------------------------------------------ Abgleich
 
   /// Tabellen, die beim Abgleich übertragen werden, mit ihrem Schlüssel.
-  static const abgleichTabellen = {'meta': 'schluessel', 'geschosse': 'id', 'pins': 'id', 'fotos': 'id'};
+  static const abgleichTabellen = {
+    'meta': 'schluessel',
+    'geschosse': 'id',
+    'pins': 'id',
+    'fotos': 'id',
+    'maengel': 'id',
+  };
 
   /// Alle Zeilen aller Abgleich-Tabellen, inklusive gelöschter.
   Future<Map<String, List<Map<String, Object?>>>> alleZeilen() async => {

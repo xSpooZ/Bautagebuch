@@ -8,6 +8,7 @@ import '../data/schlagworte.dart';
 import 'dialoge.dart';
 import 'foto_quellen.dart';
 import 'foto_seite.dart';
+import 'maengel.dart';
 import 'format.dart';
 import 'richtung_waehler.dart';
 
@@ -337,6 +338,8 @@ class _PinSeiteState extends State<PinSeite> {
                 hintText: 'z. B. Riss im Putz, Feuchtigkeit, Leitung unter Putz',
               ),
             ),
+            const Divider(height: 32),
+            MaengelListe(store: widget.store, pinId: _pin.id),
             const SizedBox(height: 32),
           ],
         ),

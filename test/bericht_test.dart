@@ -45,6 +45,21 @@ void main() {
         Kategorie.zustand: i.isEven ? 'Mangel' : 'In Ordnung',
       });
       await s.pinNotiz(pin.id, 'Pumpe prüfen – Ventil undicht, Druck 1,2 bar. Größe ÄÖÜ ß.');
+      if (i == 1) {
+        final m = await s.mangelAnlegen(
+          pin.id,
+          titel: 'Ventil tauschen',
+          frist: DateTime(2026, 1, 10),
+          zustaendig: 'Heizungsbau Weber',
+        );
+        await s.mangelAnlegen(
+          pin.id,
+          titel: 'Druck prüfen',
+          beschreibung: 'Nach Tausch Anlage befüllen.',
+          zustaendig: 'Ich',
+        );
+        await s.mangelErledigt(m.id, true);
+      }
       for (var f = 0; f < i; f++) {
         await s.fotoHinzufuegen(
           pin.id,

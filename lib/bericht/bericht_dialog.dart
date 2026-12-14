@@ -4,17 +4,14 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../data/models.dart';
 import '../data/projekt_store.dart';
 import '../data/schlagworte.dart';
+import '../ui/datei_ausgabe.dart';
 import '../ui/dialoge.dart';
 import 'pdf_bericht.dart';
 
@@ -104,46 +101,7 @@ Future<void> berichtErstellen(BuildContext context, ProjektStore store, Schlagwo
   if (!context.mounted) return;
   Navigator.of(context, rootNavigator: true).pop();
 
-  if (Platform.isAndroid) {
-    final temp = File(p.join(Directory.systemTemp.path, name));
-    await temp.writeAsBytes(pdf, flush: true);
-    if (!context.mounted) return;
-    final wahl = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Bericht fertig'),
-        content: Text('${(pdf.length / 1024 / 1024).toStringAsFixed(1)} MB'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, 'speichern'), child: const Text('Speichern')),
-          FilledButton(onPressed: () => Navigator.pop(context, 'teilen'), child: const Text('Öffnen / Teilen')),
-        ],
-      ),
-    );
-    if (wahl == 'teilen') {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(temp.path, mimeType: 'application/pdf')],
-          title: name,
-        ),
-      );
-    } else if (wahl == 'speichern') {
-      final ziel = await FilePicker.saveFile(fileName: name, bytes: pdf, mimeType: 'application/pdf');
-      if (ziel != null && context.mounted) meldung(context, 'Bericht gespeichert.');
-    }
-    return;
-  }
-
-  final ziel = await FilePicker.saveFile(
-    dialogTitle: 'Bericht speichern',
-    fileName: name,
-    bytes: pdf,
-    mimeType: 'application/pdf',
-  );
-  if (ziel == null) return;
-  // Manche Plattformen schreiben nicht selbst: sicherstellen, dass die Datei da ist.
-  final datei = File(ziel.toFilePath(windows: Platform.isWindows));
-  if (!await datei.exists() || await datei.length() == 0) await datei.writeAsBytes(pdf, flush: true);
-  await launchUrl(Uri.file(datei.path));
+  await dateiAusgeben(context, pdf, name, 'application/pdf');
 }
 
 class _OptionenDialog extends StatefulWidget {

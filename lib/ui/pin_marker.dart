@@ -11,6 +11,7 @@ class PinMarker extends StatelessWidget {
     this.farbe,
     this.markiert = false,
     this.fotoAnzahl = 0,
+    this.offeneMaengel = 0,
   });
 
   /// Gesamtgröße des Markers (inkl. Kegel) in logischen Pixeln.
@@ -23,6 +24,9 @@ class PinMarker extends StatelessWidget {
   final bool markiert;
   final int fotoAnzahl;
 
+  /// Offene Mängel/Aufgaben: kleines rotes Abzeichen.
+  final int offeneMaengel;
+
   @override
   Widget build(BuildContext context) {
     final f = farbe ?? Theme.of(context).colorScheme.primary;
@@ -31,26 +35,48 @@ class PinMarker extends StatelessWidget {
       height: groesse,
       child: CustomPaint(
         painter: _KegelPainter(richtung: richtung, farbe: f),
-        child: Center(
-          child: Container(
-            width: kreis,
-            height: kreis,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: fotoAnzahl == 0 ? Colors.white : f,
-              shape: BoxShape.circle,
-              border: Border.all(color: markiert ? Colors.orange : f, width: markiert ? 4 : 2.5),
-              boxShadow: const [BoxShadow(blurRadius: 3, color: Colors.black38)],
-            ),
-            child: Text(
-              '$nummer',
-              style: TextStyle(
-                fontSize: nummer > 99 ? 10 : 12,
-                fontWeight: FontWeight.bold,
-                color: fotoAnzahl == 0 ? f : Colors.white,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: kreis,
+              height: kreis,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: fotoAnzahl == 0 ? Colors.white : f,
+                shape: BoxShape.circle,
+                border: Border.all(color: markiert ? Colors.orange : f, width: markiert ? 4 : 2.5),
+                boxShadow: const [BoxShadow(blurRadius: 3, color: Colors.black38)],
+              ),
+              child: Text(
+                '$nummer',
+                style: TextStyle(
+                  fontSize: nummer > 99 ? 10 : 12,
+                  fontWeight: FontWeight.bold,
+                  color: fotoAnzahl == 0 ? f : Colors.white,
+                ),
               ),
             ),
-          ),
+            if (offeneMaengel > 0)
+              Positioned(
+                left: groesse / 2 + kreis / 2 - 9,
+                top: groesse / 2 - kreis / 2 - 7,
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade700,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  child: const Text(
+                    '!',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

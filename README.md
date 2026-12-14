@@ -60,3 +60,11 @@ Im Projekt oben rechts auf das PDF-Symbol tippen, Pläne auswählen, „Erstelle
 ein Deckblatt, je Plan eine Seite mit den nummerierten Pins (Farbe = Zustand, Kegel = Blickrichtung)
 und danach je Pin Schlagworte, Blickrichtung, Notiz und Fotos. Am PC wird gespeichert und geöffnet,
 am Handy kann man teilen/öffnen oder speichern. Schrift: Liberation Sans (SIL Open Font License).
+
+## Mängel / Aufgaben und Excel-Export
+
+- Auf der Pin-Seite unter „Mängel / Aufgaben“ beliebig viele Einträge mit Titel, Beschreibung,
+  Zuständig und Frist anlegen und abhaken. Pins mit offenen Mängeln tragen im Plan ein rotes „!“.
+- Im Projekt das Listen-Symbol: Übersicht aller Mängel (offen, überfällig, erledigt, alle; Filter nach Zuständigem).
+- Im Projekt das Tabellen-Symbol: Excel-Datei mit Blatt „Pins“ (alle Attribute) und Blatt „Mängel“.
+- Mängel stehen auch im PDF-Bericht und werden beim Abgleich mit übertragen.

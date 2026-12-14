@@ -150,3 +150,59 @@ class Foto {
     sortierung: z['sortierung'] as int,
   );
 }
+
+/// Mangel oder Aufgabe an einem Pin.
+class Mangel {
+  Mangel({
+    required this.id,
+    required this.pinId,
+    required this.titel,
+    this.beschreibung = '',
+    this.frist,
+    this.zustaendig = '',
+    this.erledigt = false,
+    this.erledigtAm,
+    required this.erstelltAm,
+  });
+
+  final String id;
+  final String pinId;
+  final String titel;
+  final String beschreibung;
+
+  /// Nur das Datum zählt.
+  final DateTime? frist;
+  final String zustaendig;
+  final bool erledigt;
+  final DateTime? erledigtAm;
+  final DateTime erstelltAm;
+
+  /// Offen und Frist vor heute.
+  bool get ueberfaellig {
+    final f = frist;
+    if (erledigt || f == null) return false;
+    final heute = DateTime.now();
+    return f.isBefore(DateTime(heute.year, heute.month, heute.day));
+  }
+
+  static Mangel ausZeile(Map<String, Object?> z) => Mangel(
+    id: z['id'] as String,
+    pinId: z['pin_id'] as String,
+    titel: z['titel'] as String,
+    beschreibung: (z['beschreibung'] as String?) ?? '',
+    frist: z['frist'] == null ? null : DateTime.tryParse(z['frist'] as String),
+    zustaendig: (z['zustaendig'] as String?) ?? '',
+    erledigt: (z['erledigt'] as int? ?? 0) == 1,
+    erledigtAm: z['erledigt_am'] == null ? null : DateTime.tryParse(z['erledigt_am'] as String)?.toLocal(),
+    erstelltAm: DateTime.parse(z['erstellt_am'] as String).toLocal(),
+  );
+}
+
+/// Mangel mit Pin und Plan, für die Übersicht.
+class MangelEintrag {
+  MangelEintrag(this.mangel, this.pin, this.plan);
+
+  final Mangel mangel;
+  final Pin pin;
+  final Geschoss plan;
+}

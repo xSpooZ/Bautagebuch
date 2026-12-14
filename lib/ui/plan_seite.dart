@@ -42,6 +42,7 @@ class _PlanSeiteState extends State<PlanSeite> {
   final _transform = TransformationController();
   List<Pin> _pins = [];
   Map<String, PinInfo> _infos = {};
+  Map<String, int> _maengel = {};
   final _filter = PlanFilter();
 
   List<Pin> get _sichtbar => _pins.where((p) => _filter.passt(p, _infos[p.id])).toList();
@@ -73,10 +74,12 @@ class _PlanSeiteState extends State<PlanSeite> {
   Future<void> _laden() async {
     final pins = await widget.store.pins(_geschoss.id);
     final infos = await widget.store.pinInfos(_geschoss.id);
+    final maengel = await widget.store.offeneMaengel(_geschoss.id);
     if (mounted) {
       setState(() {
         _pins = pins;
         _infos = infos;
+        _maengel = maengel;
       });
     }
   }
@@ -390,6 +393,7 @@ class _PlanSeiteState extends State<PlanSeite> {
                   richtung: pin.richtung,
                   farbe: _farbe(pin),
                   fotoAnzahl: _infos[pin.id]?.fotoAnzahl ?? 0,
+                  offeneMaengel: _maengel[pin.id] ?? 0,
                   markiert: _verschieben?.id == pin.id,
                 ),
               ),

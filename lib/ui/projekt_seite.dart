@@ -5,8 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../data/ablage.dart';
 import '../data/models.dart';
 import '../bericht/bericht_dialog.dart';
+import '../export/excel_export.dart';
 import '../data/projekt_store.dart';
+import 'datei_ausgabe.dart';
 import 'dialoge.dart';
+import 'maengel.dart';
 import 'grundriss_import.dart';
 import 'plan_seite.dart';
 
@@ -71,6 +74,17 @@ class _ProjektSeiteState extends State<ProjektSeite> {
     if (mounted) await _planImportieren(geschoss);
   }
 
+  Future<void> _excel() async {
+    try {
+      final bytes = await excelExport(_store!);
+      final name = '${sichererDateiname(widget.projekt.name)} – Pins ${heuteText()}.xlsx';
+      if (!mounted) return;
+      await dateiAusgeben(context, bytes, name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    } catch (e) {
+      if (mounted) meldung(context, 'Excel-Export fehlgeschlagen: $e');
+    }
+  }
+
   Future<void> _massenImport() async {
     await grundrisseMassenImport(context, _store!);
     await _laden();
@@ -126,12 +140,28 @@ class _ProjektSeiteState extends State<ProjektSeite> {
       appBar: AppBar(
         title: Text(widget.projekt.name),
         actions: [
-          if (_store != null)
+          if (_store != null) ...[
+            IconButton(
+              tooltip: 'Mängel / Aufgaben',
+              icon: const Icon(Icons.checklist),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => MaengelUebersichtSeite(store: _store!, schlagworte: widget.ablage.schlagworte),
+                ),
+              ),
+            ),
             IconButton(
               tooltip: 'PDF-Bericht',
               icon: const Icon(Icons.picture_as_pdf_outlined),
               onPressed: () => berichtErstellen(context, _store!, widget.ablage.schlagworte),
             ),
+            IconButton(
+              tooltip: 'Excel-Export (alle Pins und Mängel)',
+              icon: const Icon(Icons.table_chart_outlined),
+              onPressed: _excel,
+            ),
+          ],
         ],
       ),
       floatingActionButton: _store == null

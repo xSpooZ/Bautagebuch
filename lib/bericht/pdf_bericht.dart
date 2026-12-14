@@ -75,7 +75,7 @@ class PdfBericht {
       for (final pin in pins) {
         final fotos = await store.fotos(pin.id);
         if (fotos.isEmpty && !o.pinsOhneFotos) continue;
-        eintraege.add(_PinEintrag(pin, fotos));
+        eintraege.add(_PinEintrag(pin, fotos, await store.maengel(pin.id)));
         fotoGesamt += fotos.length;
       }
       abschnitte.add(_PlanAbschnitt(plan, eintraege));
@@ -171,7 +171,7 @@ class PdfBericht {
             ),
           );
         }
-        inhalt.addAll(_pinBlock(e.pin, a.plan.name, bilder));
+        inhalt.addAll(_pinBlock(e.pin, a.plan.name, bilder, e.maengel));
       }
       if (inhalt.isNotEmpty) {
         doc.addPage(
@@ -295,7 +295,7 @@ class PdfBericht {
 
   /// Ein Pin: Kopf, Angaben und Notiz bleiben mit der ersten Fotoreihe zusammen;
   /// weitere Fotoreihen dürfen auf die nächste Seite rutschen.
-  List<pw.Widget> _pinBlock(Pin pin, String plan, List<pw.Widget> bilder) {
+  List<pw.Widget> _pinBlock(Pin pin, String plan, List<pw.Widget> bilder, List<Mangel> maengel) {
     final zeilen = <(String, String)>[
       for (final k in Kategorie.values)
         if ((pin.schlagwort(k) ?? '').isNotEmpty) (k.titel, pin.schlagwort(k)!),
@@ -332,6 +332,11 @@ class PdfBericht {
               pw.Text('Notiz', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
               pw.Text(pin.notiz.trim()),
             ],
+            if (maengel.isNotEmpty) ...[
+              pw.SizedBox(height: 6),
+              pw.Text('Mängel / Aufgaben', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9)),
+              for (final m in maengel) _mangelZeile(m),
+            ],
             if (reihen.isEmpty) ...[
               pw.SizedBox(height: 4),
               pw.Text('Keine Fotos', style: const pw.TextStyle(color: _grau, fontSize: 9)),
@@ -346,6 +351,46 @@ class PdfBericht {
         child: pw.Divider(color: PdfColors.grey300, thickness: 0.5),
       ),
     ];
+  }
+
+  pw.Widget _mangelZeile(Mangel m) {
+    final farbe = m.erledigt
+        ? const PdfColor.fromInt(0xFF2E7D32)
+        : m.ueberfaellig
+        ? const PdfColor.fromInt(0xFFC62828)
+        : const PdfColor.fromInt(0xFFE65100);
+    final status = m.erledigt
+        ? 'erledigt${m.erledigtAm == null ? '' : ' ${_datum(m.erledigtAm!)}'}'
+        : (m.ueberfaellig ? 'überfällig' : 'offen');
+    final details = [
+      if (m.frist != null) 'Frist ${_datum(m.frist!)}',
+      if (m.zustaendig.isNotEmpty) m.zustaendig,
+    ].join(' · ');
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 3),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Container(
+            width: 62,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+            decoration: pw.BoxDecoration(color: farbe, borderRadius: pw.BorderRadius.circular(2)),
+            child: pw.Text(status, style: const pw.TextStyle(color: PdfColors.white, fontSize: 7.5)),
+          ),
+          pw.SizedBox(width: 6),
+          pw.Expanded(
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(m.titel, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                if (details.isNotEmpty) pw.Text(details, style: const pw.TextStyle(fontSize: 8.5, color: _grau)),
+                if (m.beschreibung.isNotEmpty) pw.Text(m.beschreibung, style: const pw.TextStyle(fontSize: 9)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   pw.Widget _tabelle(List<(String, String)> zeilen) => pw.Table(
@@ -383,7 +428,8 @@ class _PlanAbschnitt {
 }
 
 class _PinEintrag {
-  _PinEintrag(this.pin, this.fotos);
+  _PinEintrag(this.pin, this.fotos, this.maengel);
   final Pin pin;
   final List<Foto> fotos;
+  final List<Mangel> maengel;
 }
