@@ -21,7 +21,7 @@ Projektdaten liegen auf Windows unter `Dokumente\Bautagebuch`, auf Android im Ap
 | 1 | Projekte, Pläne (Grundrisse, Anlagengrafiken), Mehrfach-Import (Bild/PDF), Zoomen | fertig |
 | 2 | Fotos verorten: Foto, Antippen, Blickrichtung, Notiz, Drag & Drop am PC | fertig |
 | 3 | Schlagworte, Pins nach Zustand einfärben, Filter | fertig |
-| 4 | WLAN-Abgleich Handy ↔ PC | offen |
+| 4 | WLAN-Abgleich Handy ↔ PC (QR-Kopplung, jüngste Änderung gewinnt) | fertig |
 | 5 | PDF-Bericht | offen |
 | 6 | Backup | offen |
 
@@ -29,3 +29,10 @@ Projektdaten liegen auf Windows unter `Dokumente\Bautagebuch`, auf Android im Ap
 
 Flutter 3.50 (Dart 3.14). `flutter test` führt die Tests aus.
 Die Builds laufen über GitHub Actions (`.github/workflows/build.yml`).
+
+## WLAN-Abgleich
+
+Das Windows-Programm wartet auf Port 47811 im lokalen Netz auf das Handy. Beim ersten
+Start fragt die Windows-Firewall nach; „Private Netzwerke“ erlauben. Gekoppelt wird über
+den QR-Code auf der Abgleich-Seite des PCs. Übertragen werden alle Projekte (Zeilen mit
+Zeitstempel, jüngste Änderung gewinnt, Löschungen als Markierung) und fehlende Dateien.

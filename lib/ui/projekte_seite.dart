@@ -3,14 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../data/ablage.dart';
 import '../data/models.dart';
 import '../update/update_dialog.dart';
+import '../sync/abgleich_server.dart';
+import '../sync/kopplung.dart';
+import 'abgleich_seite.dart';
 import 'dialoge.dart';
 import 'projekt_seite.dart';
 import 'schlagworte_seite.dart';
 
 class ProjekteSeite extends StatefulWidget {
-  const ProjekteSeite({super.key, required this.ablage});
+  const ProjekteSeite({super.key, required this.ablage, this.server, this.kopplung});
 
   final Ablage ablage;
+  final AbgleichServer? server;
+  final PcKopplung? kopplung;
 
   @override
   State<ProjekteSeite> createState() => _ProjekteSeiteState();
@@ -23,13 +28,21 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
   void initState() {
     super.initState();
     _laden();
+    widget.ablage.aenderungen.addListener(_laden);
     // Beim Start still nach Updates suchen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) nachUpdateSuchen(context, still: true);
     });
   }
 
+  @override
+  void dispose() {
+    widget.ablage.aenderungen.removeListener(_laden);
+    super.dispose();
+  }
+
   void _laden() {
+    if (!mounted) return;
     setState(() => _projekte = widget.ablage.projekte());
   }
 
@@ -89,6 +102,16 @@ class _ProjekteSeiteState extends State<ProjekteSeite> {
       appBar: AppBar(
         title: const Text('Bautagebuch – Projekte'),
         actions: [
+          IconButton(
+            tooltip: 'Abgleich Handy ↔ PC',
+            icon: const Icon(Icons.sync),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => AbgleichSeite(ablage: widget.ablage, server: widget.server, kopplung: widget.kopplung),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Schlagwortlisten',
             icon: const Icon(Icons.sell_outlined),

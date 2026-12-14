@@ -42,12 +42,28 @@ class ProjektStore {
 
   static DatabaseFactory get _factory => factoryOverride ?? sqflite.databaseFactory;
 
+  /// Offene Datenbanken mit Anzahl der Nutzer. Oberfläche und Abgleich können dasselbe
+  /// Projekt gleichzeitig geöffnet haben; geschlossen wird erst, wenn der letzte fertig ist.
+  static final _offen = <String, ({Future<Database> db, int nutzer})>{};
+
   static Future<ProjektStore> oeffnen(String ordner, String geraetId) async {
-    final db = await _factory.openDatabase(
-      p.join(ordner, dbName),
+    final pfad = p.normalize(p.absolute(ordner, dbName));
+    final vorhanden = _offen[pfad];
+    if (vorhanden != null) {
+      _offen[pfad] = (db: vorhanden.db, nutzer: vorhanden.nutzer + 1);
+      return ProjektStore._(ordner, await vorhanden.db, geraetId);
+    }
+    final future = _factory.openDatabase(
+      pfad,
       options: OpenDatabaseOptions(version: _schemaVersion, onCreate: _schemaAnlegen, onUpgrade: _schemaAktualisieren),
     );
-    return ProjektStore._(ordner, db, geraetId);
+    _offen[pfad] = (db: future, nutzer: 1);
+    try {
+      return ProjektStore._(ordner, await future, geraetId);
+    } catch (_) {
+      _offen.remove(pfad);
+      rethrow;
+    }
   }
 
   static Future<ProjektStore> anlegen(
@@ -135,7 +151,21 @@ class ProjektStore {
     'geaendert_von': _geraetId,
   };
 
-  Future<void> schliessen() => _db.close();
+  bool _geschlossen = false;
+
+  Future<void> schliessen() async {
+    if (_geschlossen) return;
+    _geschlossen = true;
+    final pfad = p.normalize(p.absolute(ordner, dbName));
+    final eintrag = _offen[pfad];
+    if (eintrag == null) return;
+    if (eintrag.nutzer > 1) {
+      _offen[pfad] = (db: eintrag.db, nutzer: eintrag.nutzer - 1);
+      return;
+    }
+    _offen.remove(pfad);
+    await _db.close();
+  }
 
   // ---------------------------------------------------------------- Projekt
 
@@ -355,4 +385,95 @@ class ProjektStore {
 
   String fotoPfad(Foto f) => p.join(fotosOrdner, f.datei);
   String vorschauPfad(Foto f) => p.join(vorschauOrdner, '${f.id}.jpg');
+
+  // ------------------------------------------------------------------ Abgleich
+
+  /// Tabellen, die beim Abgleich übertragen werden, mit ihrem Schlüssel.
+  static const abgleichTabellen = {'meta': 'schluessel', 'geschosse': 'id', 'pins': 'id', 'fotos': 'id'};
+
+  /// Alle Zeilen aller Abgleich-Tabellen, inklusive gelöschter.
+  Future<Map<String, List<Map<String, Object?>>>> alleZeilen() async => {
+    for (final t in abgleichTabellen.keys) t: await _db.query(t),
+  };
+
+  /// Übernimmt fremde Zeilen, wenn sie neuer sind als die eigenen (oder fehlen).
+  /// Bei gleichem Zeitstempel entscheidet die Geräte-ID, damit beide Seiten gleich entscheiden.
+  /// Gibt die Anzahl übernommener Zeilen zurück.
+  Future<int> zeilenUebernehmen(Map<String, List<Map<String, Object?>>> fremd) async {
+    var anzahl = 0;
+    await _db.transaction((tx) async {
+      for (final MapEntry(key: tabelle, value: schluessel) in abgleichTabellen.entries) {
+        final zeilen = fremd[tabelle];
+        if (zeilen == null || zeilen.isEmpty) continue;
+        final spalten = {for (final z in await tx.rawQuery('PRAGMA table_info($tabelle)')) z['name'] as String};
+        for (final zeile in zeilen) {
+          final id = zeile[schluessel];
+          if (id == null) continue;
+          final eigen = await tx.query(
+            tabelle,
+            columns: ['geaendert_am', 'geaendert_von'],
+            where: '$schluessel = ?',
+            whereArgs: [id],
+          );
+          if (eigen.isNotEmpty && !istNeuer(zeile, eigen.first)) continue;
+          final werte = {
+            for (final e in zeile.entries)
+              if (spalten.contains(e.key)) e.key: e.value,
+          };
+          await tx.insert(tabelle, werte, conflictAlgorithm: ConflictAlgorithm.replace);
+          anzahl++;
+        }
+      }
+    });
+    return anzahl;
+  }
+
+  /// Ist Zeile [a] neuer als Zeile [b]?
+  static bool istNeuer(Map<String, Object?> a, Map<String, Object?> b) {
+    final c = (a['geaendert_am'] as String? ?? '').compareTo(b['geaendert_am'] as String? ?? '');
+    if (c != 0) return c > 0;
+    return (a['geaendert_von'] as String? ?? '').compareTo(b['geaendert_von'] as String? ?? '') > 0;
+  }
+
+  /// Dateien, die laut Datenbank zum Projekt gehören: Unterordner → Dateinamen.
+  Future<Map<String, Set<String>>> benoetigteDateien() async {
+    final plaene = await _db.query('geschosse', columns: ['plan_datei'], where: 'plan_datei IS NOT NULL');
+    final fotos = await _db.query('fotos', columns: ['id', 'datei']);
+    return {
+      'grundrisse': {for (final z in plaene) z['plan_datei'] as String},
+      'fotos': {for (final z in fotos) z['datei'] as String},
+      'vorschau': {for (final z in fotos) '${z['id']}.jpg'},
+    };
+  }
+
+  /// Dateien, die tatsächlich im Projektordner liegen.
+  Future<Map<String, Set<String>>> vorhandeneDateien() async {
+    final ergebnis = <String, Set<String>>{};
+    for (final ordnerName in abgleichOrdner) {
+      final dir = Directory(p.join(ordner, ordnerName));
+      ergebnis[ordnerName] = {
+        if (await dir.exists())
+          await for (final e in dir.list())
+            if (e is File && !p.basename(e.path).endsWith('.teil')) p.basename(e.path),
+      };
+    }
+    return ergebnis;
+  }
+
+  static const abgleichOrdner = ['grundrisse', 'fotos', 'vorschau'];
+
+  /// Sicherer Pfad einer Projektdatei, oder null bei ungültigem Namen.
+  String? dateiPfad(String unterordner, String name) {
+    if (!abgleichOrdner.contains(unterordner)) return null;
+    if (name.isEmpty || name.contains('/') || name.contains('\\') || name.contains('..')) return null;
+    return p.join(ordner, unterordner, name);
+  }
+
+  /// Öffnet einen Projektordner zum Abgleich und legt ihn an, falls er fehlt.
+  static Future<ProjektStore> fuerAbgleich(String ordner, String geraetId) async {
+    for (final unter in ['', ...abgleichOrdner]) {
+      await Directory(p.join(ordner, unter)).create(recursive: true);
+    }
+    return oeffnen(ordner, geraetId);
+  }
 }

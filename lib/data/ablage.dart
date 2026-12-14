@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
@@ -79,4 +80,18 @@ class Ablage {
   }
 
   Future<ProjektStore> oeffnen(ProjektInfo projekt) => ProjektStore.oeffnen(projekt.ordner, geraetId);
+
+  String projektOrdner(String id) => p.join(projekteOrdner, id);
+
+  /// IDs aller Projektordner, auch gelöschter (für den Abgleich).
+  Future<List<String>> alleProjektIds() async {
+    final ids = <String>[];
+    await for (final e in Directory(projekteOrdner).list()) {
+      if (e is Directory && await File(p.join(e.path, ProjektStore.dbName)).exists()) ids.add(p.basename(e.path));
+    }
+    return ids;
+  }
+
+  /// Wird nach jedem Abgleich erhöht, damit offene Seiten neu laden.
+  final aenderungen = ValueNotifier<int>(0);
 }

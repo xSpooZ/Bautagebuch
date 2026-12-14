@@ -18,11 +18,20 @@ import 'pin_seite.dart';
 /// Grundriss mit Pins. Antippen setzt einen neuen Pin, am PC können Fotos
 /// direkt auf den Plan gezogen werden.
 class PlanSeite extends StatefulWidget {
-  const PlanSeite({super.key, required this.store, required this.geschoss, required this.schlagworte});
+  const PlanSeite({
+    super.key,
+    required this.store,
+    required this.geschoss,
+    required this.schlagworte,
+    this.aenderungen,
+  });
 
   final ProjektStore store;
   final Geschoss geschoss;
   final Schlagworte schlagworte;
+
+  /// Meldet Änderungen durch den Abgleich.
+  final Listenable? aenderungen;
 
   @override
   State<PlanSeite> createState() => _PlanSeiteState();
@@ -50,11 +59,13 @@ class _PlanSeiteState extends State<PlanSeite> {
   @override
   void initState() {
     super.initState();
+    widget.aenderungen?.addListener(_laden);
     _laden();
   }
 
   @override
   void dispose() {
+    widget.aenderungen?.removeListener(_laden);
     _transform.dispose();
     super.dispose();
   }

@@ -33,7 +33,7 @@ const zustandFarben = <int>[
 /// Pins speichern den gewählten Text, nicht einen Verweis. Umbenennen oder Löschen
 /// in der Liste ändert also keine vorhandenen Pins.
 class Schlagworte {
-  Schlagworte(this._datei, this.listen, this.zustandFarbe);
+  Schlagworte(this._datei, this.listen, this.zustandFarbe, {this.geaendertAm = ''});
 
   final File? _datei;
 
@@ -42,6 +42,9 @@ class Schlagworte {
 
   /// Farbe je Zustand (ARGB).
   final Map<String, int> zustandFarbe;
+
+  /// Zeitpunkt der letzten Änderung (UTC, ISO 8601), für den Abgleich. Leer = Standardlisten.
+  String geaendertAm;
 
   static Schlagworte standard([File? datei]) => Schlagworte(
     datei,
@@ -75,19 +78,11 @@ class Schlagworte {
     final datei = File(pfad);
     if (!await datei.exists()) {
       final s = standard(datei);
-      await s.speichern();
+      await s._schreiben();
       return s;
     }
     try {
-      final json = jsonDecode(await datei.readAsString()) as Map<String, dynamic>;
-      final listen = <Kategorie, List<String>>{
-        for (final k in Kategorie.values) k: [...((json[k.spalte] as List?) ?? const []).cast<String>()],
-      };
-      final farben = <String, int>{
-        for (final e in ((json['zustandFarben'] as Map?) ?? const {}).entries)
-          e.key as String: (e.value as num).toInt(),
-      };
-      return Schlagworte(datei, listen, farben);
+      return ausJson(jsonDecode(await datei.readAsString()) as Map<String, dynamic>, datei);
     } catch (_) {
       // Beschädigte Datei: Standardlisten verwenden, Datei nicht überschreiben.
       final s = standard();
@@ -95,11 +90,47 @@ class Schlagworte {
     }
   }
 
+  static Schlagworte ausJson(Map<String, dynamic> json, [File? datei]) {
+    final listen = <Kategorie, List<String>>{
+      for (final k in Kategorie.values) k: [...((json[k.spalte] as List?) ?? const []).cast<String>()],
+    };
+    final farben = <String, int>{
+      for (final e in ((json['zustandFarben'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt(),
+    };
+    return Schlagworte(datei, listen, farben, geaendertAm: (json['geaendertAm'] as String?) ?? '');
+  }
+
+  Map<String, Object?> alsJson() => {
+    for (final k in Kategorie.values) k.spalte: listen[k],
+    'zustandFarben': zustandFarbe,
+    'geaendertAm': geaendertAm,
+  };
+
+  /// Speichert nach einer Änderung und setzt den Zeitstempel.
   Future<void> speichern() async {
+    geaendertAm = DateTime.now().toUtc().toIso8601String();
+    await _schreiben();
+  }
+
+  Future<void> _schreiben() async {
     final datei = _datei;
     if (datei == null) return;
-    final json = {for (final k in Kategorie.values) k.spalte: listen[k], 'zustandFarben': zustandFarbe};
-    await datei.writeAsString(const JsonEncoder.withIndent('  ').convert(json));
+    await datei.writeAsString(const JsonEncoder.withIndent('  ').convert(alsJson()));
+  }
+
+  /// Übernimmt fremde Listen, wenn sie neuer sind. Gibt true zurück, wenn übernommen.
+  Future<bool> uebernehmen(Map<String, dynamic> json) async {
+    final fremd = ausJson(json);
+    if (fremd.geaendertAm.compareTo(geaendertAm) <= 0) return false;
+    listen
+      ..clear()
+      ..addAll(fremd.listen);
+    zustandFarbe
+      ..clear()
+      ..addAll(fremd.zustandFarbe);
+    geaendertAm = fremd.geaendertAm;
+    await _schreiben();
+    return true;
   }
 
   List<String> werte(Kategorie k) => listen[k] ?? const [];

@@ -28,6 +28,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
   @override
   void initState() {
     super.initState();
+    widget.ablage.aenderungen.addListener(_neuLaden);
     _start();
   }
 
@@ -45,8 +46,13 @@ class _ProjektSeiteState extends State<ProjektSeite> {
     if (mounted) setState(() => _geschosse = liste);
   }
 
+  void _neuLaden() {
+    if (_store != null) _laden();
+  }
+
   @override
   void dispose() {
+    widget.ablage.aenderungen.removeListener(_neuLaden);
     _store?.schliessen();
     super.dispose();
   }
@@ -79,7 +85,12 @@ class _ProjektSeiteState extends State<ProjektSeite> {
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => PlanSeite(store: _store!, geschoss: geschoss, schlagworte: widget.ablage.schlagworte),
+        builder: (_) => PlanSeite(
+          store: _store!,
+          geschoss: geschoss,
+          schlagworte: widget.ablage.schlagworte,
+          aenderungen: widget.ablage.aenderungen,
+        ),
       ),
     );
     await _laden();
