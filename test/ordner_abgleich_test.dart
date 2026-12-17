@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -89,35 +90,82 @@ void main() {
     expect(await abgleich(buero), startsWith('Alles war schon aktuell'));
   });
 
-  test('Foto-Export legt lesbare Namen ab und spiegelt Änderungen', () async {
+  test('Foto-Export: Plan mit Pins, ein Ordner je Pin, Pins als CSV, Änderungen gespiegelt', () async {
     final info = await buero.projektAnlegen(name: 'Schule: Neubau');
     final s = await buero.oeffnen(info);
     final plan = await s.geschossAnlegen('EG');
     await s.planSpeichern(plan.id, bytes: jpg(10), endung: 'png', breite: 300, hoehe: 200);
     final pin = await s.pinAnlegen(plan.id, x: 0.5, y: 0.5);
-    await s.pinSchlagworte(pin.id, {Kategorie.gewerk: 'Elektro'});
+    await s.pinSchlagworte(pin.id, {
+      Kategorie.gewerk: 'Elektro',
+      Kategorie.bauteil: 'Wand',
+      Kategorie.zustand: 'Mangel',
+    });
+    await s.pinNotiz(pin.id, 'Kabel lose; "dringend"\nbitte prüfen');
+    await s.mangelAnlegen(pin.id, titel: 'Abdeckung fehlt');
     final f1 = await s.fotoHinzufuegen(pin.id, bytes: jpg(100), dateiname: 'a.jpg');
     await s.fotoHinzufuegen(pin.id, bytes: jpg(200), dateiname: 'b.jpg');
+    final leer = await s.pinAnlegen(plan.id, x: 0.2, y: 0.8);
 
     final ziel = p.join(tmp.path, 'export');
     await Directory(ziel).create();
-    expect(await FotoExport(buero, ziel).exportieren(), 3);
+    // 2 Fotos, Planbild, Pins.csv, Mängel.csv
+    expect(await FotoExport(buero, ziel).exportieren(), 5);
 
-    final ordner = Directory(p.join(ziel, 'Bautagebuch-Fotos', 'Schule_ Neubau', 'EG'));
-    List<String> namen() => [for (final e in ordner.listSync()) p.basename(e.path)]..sort();
-    expect(namen(), contains('_Plan.png'));
-    expect(namen().where((n) => n.startsWith('Pin 001 – Elektro – ')).length, 2);
-    expect(namen().any((n) => n.endsWith(' (1).jpg')), isTrue);
+    final projekt = p.join(ziel, 'Bautagebuch-Fotos', 'Schule_ Neubau');
+    final eg = Directory(p.join(projekt, 'EG'));
+    final pinOrdner = Directory(p.join(eg.path, 'Pin 001 – Elektro – Wand'));
+    List<String> namen(Directory d) => [for (final e in d.listSync()) p.basename(e.path)]..sort();
+    expect(namen(eg), ['Pin 001 – Elektro – Wand', '_Plan mit Pins.jpg']);
+    expect(namen(pinOrdner).length, 2);
+    expect(namen(pinOrdner).every((n) => n.startsWith('Pin 001 – ') && n.endsWith('.jpg')), isTrue);
 
-    // Unverändert: nichts kopiert.
+    final planBild = img.decodeJpg(File(p.join(eg.path, '_Plan mit Pins.jpg')).readAsBytesSync())!;
+    expect(planBild.width, greaterThanOrEqualTo(1600)); // kleiner Plan wird vergrößert
+    // In der Mitte sitzt Pin 1 in der Zustandsfarbe „Mangel“ (rot), der Plan ist dunkel.
+    final mitte = planBild.getPixel(planBild.width ~/ 2 - 10, planBild.height ~/ 2);
+    expect(mitte.r, greaterThan(150));
+
+    final csvBytes = File(p.join(projekt, 'Pins.csv')).readAsBytesSync();
+    expect(csvBytes.take(3), [0xEF, 0xBB, 0xBF]); // UTF-8-BOM, damit Excel Umlaute richtig zeigt
+    final csv = utf8.decode(csvBytes);
+    expect(csv, contains('Plan;Pin;Bezeichnung;Gewerk'));
+    expect(csv, contains('EG;1;Pin 001 – Elektro – Wand;Elektro;Wand;;Mangel;;'));
+    expect(csv, contains('"Kabel lose; ""dringend""\nbitte prüfen"'));
+    expect(csv, contains('EG;2;Pin 002;'));
+    expect(File(p.join(projekt, 'Mängel.csv')).readAsStringSync(), contains('Abdeckung fehlt;;;;offen'));
+
+    // Unverändert: nichts geschrieben.
     expect(await FotoExport(buero, ziel).exportieren(), 0);
+
+    // Pin verschieben: nur das Planbild und die CSV werden neu geschrieben.
+    await s.pinVerschieben(leer.id, 0.3, 0.7);
+    expect(await FotoExport(buero, ziel).exportieren(), 2);
 
     // Foto löschen und Gewerk ändern: Export folgt.
     await s.fotoLoeschen(f1.id);
     await s.pinSchlagworte(pin.id, {Kategorie.gewerk: 'Sanitär'});
     await s.schliessen();
     await FotoExport(buero, ziel).exportieren();
-    expect(namen().length, 2);
-    expect(namen().where((n) => n.startsWith('Pin 001 – Sanitär – ')).length, 1);
+    expect(namen(eg), ['Pin 001 – Sanitär – Wand', '_Plan mit Pins.jpg']);
+    expect(namen(Directory(p.join(eg.path, 'Pin 001 – Sanitär – Wand'))), [startsWith('Pin 001 – ')]);
+  });
+
+  test('Foto-Export räumt das alte Format (Fotos direkt im Planordner) auf', () async {
+    final info = await buero.projektAnlegen(name: 'Alt');
+    final s = await buero.oeffnen(info);
+    final plan = await s.geschossAnlegen('EG');
+    final pin = await s.pinAnlegen(plan.id, x: 0.5, y: 0.5);
+    final f = await s.fotoHinzufuegen(pin.id, bytes: jpg(100), dateiname: 'a.jpg');
+    await s.schliessen();
+    final wurzel = p.join(tmp.path, 'export', 'Bautagebuch-Fotos');
+    await Directory(p.join(wurzel, 'Alt', 'EG')).create(recursive: true);
+    File(p.join(wurzel, 'Alt', 'EG', 'Pin 001 – 2026-12-14.jpg')).writeAsBytesSync([1, 2, 3]);
+    File(p.join(wurzel, '.bautagebuch-export.json'))
+        .writeAsStringSync('{"foto:${f.id}": "Alt/EG/Pin 001 – 2026-12-14.jpg"}');
+
+    await FotoExport(buero, p.join(tmp.path, 'export')).exportieren();
+    expect(File(p.join(wurzel, 'Alt', 'EG', 'Pin 001 – 2026-12-14.jpg')).existsSync(), isFalse);
+    expect(Directory(p.join(wurzel, 'Alt', 'EG', 'Pin 001')).listSync().length, 1);
   });
 }

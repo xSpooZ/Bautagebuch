@@ -100,11 +100,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
   Future<String?> _fotoOrdner() async {
     final export = widget.ablage.einstellungen.exportOrdner.value;
     if (export == null) return null;
-    final ordner = p.join(
-      export,
-      FotoExport.unterordner,
-      FotoExport.dateiname(widget.projekt.name, ersatz: 'Projekt'),
-    );
+    final ordner = p.join(export, FotoExport.unterordner, FotoExport.dateiname(widget.projekt.name, ersatz: 'Projekt'));
     return await Directory(ordner).exists() ? ordner : null;
   }
 
@@ -123,7 +119,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
               child: const ListTile(
                 leading: Icon(Icons.photo_library_outlined),
                 title: Text('Fotos (lesbare Kopie)'),
-                subtitle: Text('Nach Plan sortiert, mit Pin-Nummer im Namen'),
+                subtitle: Text('Je Plan: Plan mit Pins, ein Ordner je Pin, Pins.csv'),
               ),
             ),
             SimpleDialogOption(
