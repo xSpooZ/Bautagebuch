@@ -24,6 +24,8 @@ class Einstellungen {
       if (!await _datei.exists()) return;
       final json = jsonDecode(await _datei.readAsString()) as Map<String, dynamic>;
       design.value = ThemeMode.values.firstWhere((m) => m.name == json['design'], orElse: () => ThemeMode.system);
+      abgleichOrdner.value = json['abgleichOrdner'] as String?;
+      exportOrdner.value = json['exportOrdner'] as String?;
     } catch (_) {
       // Kaputte Datei: Standardwerte behalten.
     }

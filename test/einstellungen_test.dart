@@ -17,4 +17,18 @@ void main() {
     expect(b.design.value, ThemeMode.dark);
     await tmp.delete(recursive: true);
   });
+
+  test('Abgleich- und Exportordner bleiben nach Neustart erhalten', () async {
+    final tmp = await Directory.systemTemp.createTemp('einst');
+    final a = Einstellungen(tmp.path);
+    await a.laden();
+    await a.abgleichOrdnerSetzen(r'G:\Meine Ablage\Abgleich');
+    await a.exportOrdnerSetzen(r'D:\Fotos');
+
+    final b = Einstellungen(tmp.path);
+    await b.laden();
+    expect(b.abgleichOrdner.value, r'G:\Meine Ablage\Abgleich');
+    expect(b.exportOrdner.value, r'D:\Fotos');
+    await tmp.delete(recursive: true);
+  });
 }

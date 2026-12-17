@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/ablage.dart';
 import '../data/models.dart';
 import '../bericht/bericht_dialog.dart';
 import '../export/excel_export.dart';
+import '../sync/foto_export.dart';
 import '../data/projekt_store.dart';
 import 'datei_ausgabe.dart';
 import 'dialoge.dart';
@@ -93,6 +96,62 @@ class _ProjektSeiteState extends State<ProjektSeite> {
     }
   }
 
+  /// Lesbarer Foto-Ordner dieses Projekts aus dem Foto-Export, falls eingerichtet und vorhanden.
+  Future<String?> _fotoOrdner() async {
+    final export = widget.ablage.einstellungen.exportOrdner.value;
+    if (export == null) return null;
+    final ordner = p.join(
+      export,
+      FotoExport.unterordner,
+      FotoExport.dateiname(widget.projekt.name, ersatz: 'Projekt'),
+    );
+    return await Directory(ordner).exists() ? ordner : null;
+  }
+
+  Future<void> _ordnerOeffnen() async {
+    final fotos = await _fotoOrdner();
+    if (!mounted) return;
+    var ziel = widget.projekt.ordner;
+    if (fotos != null) {
+      final wahl = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Welchen Ordner öffnen?'),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, fotos),
+              child: const ListTile(
+                leading: Icon(Icons.photo_library_outlined),
+                title: Text('Fotos (lesbare Kopie)'),
+                subtitle: Text('Nach Plan sortiert, mit Pin-Nummer im Namen'),
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, widget.projekt.ordner),
+              child: const ListTile(
+                leading: Icon(Icons.folder_outlined),
+                title: Text('Projektdaten'),
+                subtitle: Text('Datenbank, Pläne und Original-Fotos der App'),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (wahl == null) return;
+      ziel = wahl;
+    }
+    try {
+      if (Platform.isWindows) {
+        // explorer.exe meldet auch bei Erfolg oft Code 1, daher nur starten.
+        await Process.start('explorer.exe', [ziel], mode: ProcessStartMode.detached);
+      } else if (!await launchUrl(Uri.directory(ziel))) {
+        throw Exception('Kein Programm zum Öffnen gefunden');
+      }
+    } catch (e) {
+      if (mounted) meldung(context, 'Ordner konnte nicht geöffnet werden: $e');
+    }
+  }
+
   Future<void> _massenImport() async {
     await grundrisseMassenImport(context, _store!);
     await _laden();
@@ -169,6 +228,12 @@ class _ProjektSeiteState extends State<ProjektSeite> {
               icon: const Icon(Icons.table_chart_outlined),
               onPressed: _excel,
             ),
+            if (!Platform.isAndroid && !Platform.isIOS)
+              IconButton(
+                tooltip: 'Ablageordner im Explorer öffnen',
+                icon: const Icon(Icons.folder_open_outlined),
+                onPressed: _ordnerOeffnen,
+              ),
           ],
         ],
       ),
