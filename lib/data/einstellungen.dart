@@ -13,10 +13,7 @@ class Einstellungen {
   /// Hell, Dunkel oder wie das System.
   final design = ValueNotifier<ThemeMode>(ThemeMode.system);
 
-  /// PC: gemeinsamer Ordner (z. B. in Google Drive) für den Abgleich mehrerer PCs.
-  final abgleichOrdner = ValueNotifier<String?>(null);
-
-  /// PC: Ordner für die lesbare Kopie aller Fotos.
+  /// Zuletzt gewählter Zielordner für den Foto-Export (wird beim nächsten Mal vorgeschlagen).
   final exportOrdner = ValueNotifier<String?>(null);
 
   Future<void> laden() async {
@@ -24,7 +21,6 @@ class Einstellungen {
       if (!await _datei.exists()) return;
       final json = jsonDecode(await _datei.readAsString()) as Map<String, dynamic>;
       design.value = ThemeMode.values.firstWhere((m) => m.name == json['design'], orElse: () => ThemeMode.system);
-      abgleichOrdner.value = json['abgleichOrdner'] as String?;
       exportOrdner.value = json['exportOrdner'] as String?;
     } catch (_) {
       // Kaputte Datei: Standardwerte behalten.
@@ -36,11 +32,6 @@ class Einstellungen {
     await _speichern();
   }
 
-  Future<void> abgleichOrdnerSetzen(String? ordner) async {
-    abgleichOrdner.value = ordner;
-    await _speichern();
-  }
-
   Future<void> exportOrdnerSetzen(String? ordner) async {
     exportOrdner.value = ordner;
     await _speichern();
@@ -48,12 +39,6 @@ class Einstellungen {
 
   Future<void> _speichern() async {
     await _datei.parent.create(recursive: true);
-    await _datei.writeAsString(
-      jsonEncode({
-        'design': design.value.name,
-        'abgleichOrdner': abgleichOrdner.value,
-        'exportOrdner': exportOrdner.value,
-      }),
-    );
+    await _datei.writeAsString(jsonEncode({'design': design.value.name, 'exportOrdner': exportOrdner.value}));
   }
 }

@@ -42,17 +42,20 @@ Start fragt die Windows-Firewall nach; „Private Netzwerke“ erlauben. Gekoppe
 den QR-Code auf der Abgleich-Seite des PCs. Übertragen werden alle Projekte (Zeilen mit
 Zeitstempel, jüngste Änderung gewinnt, Löschungen als Markierung) und fehlende Dateien.
 
-## Mehrere PCs und Foto-Ablage
+## Foto-Export
 
-Unter Einstellungen → „Abgleich mehrerer PCs und Foto-Ablage“ (nur am PC):
+Im Projekt oben rechts auf das Foto-Symbol tippen. Am PC einen Zielordner wählen (wird beim nächsten
+Mal vorgeschlagen), am Handy entsteht eine ZIP-Datei zum Teilen oder Speichern. Inhalt:
 
-- **Abgleichordner**: einen gemeinsamen Ordner wählen, z. B. in Google Drive. Jeder PC arbeitet
-  weiter lokal und legt dort im Unterordner `Bautagebuch-Abgleich` seinen Stand und neue Dateien ab.
-  Alle PCs mit demselben Ordner gleichen sich so ab (beim Start, alle 5 Minuten, beim Beenden,
-  nach jedem WLAN-Abgleich und mit „Jetzt“). Pro Pin, Foto und Plan gilt die neueste Änderung.
-  Nicht die Ablage selbst (`Dokumente\Bautagebuch`) in Drive legen.
-- **Foto-Export**: lesbare Kopie aller Fotos in `Bautagebuch-Fotos\<Projekt>\<Plan>\Pin 012 – Gewerk – Datum.jpg`.
-  Der Ordner wird gespiegelt, also nichts von Hand darin ablegen.
+```
+<Projekt>\
+  Pins.csv, Mängel.csv              alle Texte (Semikolon, öffnet direkt in Excel)
+  <Plan>\_Plan mit Pins.jpg         Plan mit nummerierten Pins
+  <Plan>\Pin 012 – Gewerk – …\      Fotos des Pins
+```
+
+Der Export läuft nur auf Knopfdruck. Erneuter Export in denselben Ordner aktualisiert ihn
+(umbenannte Pins, gelöschte Fotos), also nichts von Hand im Exportordner ablegen.
 
 ## PDF-Bericht
 

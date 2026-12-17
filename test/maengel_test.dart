@@ -4,7 +4,9 @@ import 'package:bautagebuch/data/ablage.dart';
 import 'package:bautagebuch/data/models.dart';
 import 'package:bautagebuch/data/projekt_store.dart';
 import 'package:bautagebuch/export/excel_export.dart';
-import 'package:bautagebuch/sync/ordner_abgleich.dart';
+import 'package:bautagebuch/sync/abgleich_client.dart';
+import 'package:bautagebuch/sync/abgleich_server.dart';
+import 'package:bautagebuch/sync/kopplung.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -57,14 +59,23 @@ void main() {
     if (ausgabe != null) await File(ausgabe).writeAsBytes(xlsx);
     expect(xlsx.sublist(0, 2), [0x50, 0x4B]);
 
-    // Abgleich über Ordner bringt die Mängel mit.
+    // WLAN-Abgleich bringt die Mängel aufs Handy.
     final b = Ablage(p.join(tmp.path, 'b'));
     await b.init();
-    final drive = p.join(tmp.path, 'drive');
-    await Directory(drive).create();
     await s.schliessen();
-    await OrdnerAbgleich(a, drive).abgleichen();
-    await OrdnerAbgleich(b, drive).abgleichen();
+    final kopplung = await PcKopplung.laden(a.wurzel);
+    final server = AbgleichServer(a, kopplung, port: 0);
+    await server.starten();
+    final client = AbgleichClient(
+      b,
+      Partner(adressen: ['127.0.0.1'], port: server.tatsaechlicherPort, code: kopplung.code),
+    );
+    try {
+      await client.abgleichen();
+    } finally {
+      client.schliessen();
+      await server.stoppen();
+    }
     final sb = await b.oeffnen((await b.projekte()).single);
     expect((await sb.alleMaengel()).map((e) => e.mangel.titel).toSet(), {
       'Riss <ausbessern> & streichen',

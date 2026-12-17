@@ -10,10 +10,10 @@ import '../data/projekt_store.dart';
 import '../export/csv.dart';
 import '../export/plan_mit_pins.dart';
 
-/// Legt eine lesbare Kopie aller Fotos in einem frei gewählten Ordner ab:
+/// Legt auf Knopfdruck eine lesbare Kopie eines Projekts in einem frei gewählten Ordner ab:
 ///
 /// ```
-/// <Zielordner>/Bautagebuch-Fotos/<Projekt>/
+/// <Zielordner>/<Projekt>/
 ///   Pins.csv                     alle Pins mit Schlagworten und Notiz
 ///   Mängel.csv                   alle Mängel/Aufgaben
 ///   <Plan>/
@@ -22,20 +22,23 @@ import '../export/plan_mit_pins.dart';
 ///       Pin 012 – 2026-12-14 (1).jpg
 /// ```
 ///
-/// Der Export ist ein Spiegel: Geänderte Namen werden umbenannt, gelöschte
-/// Fotos verschwinden auch dort. Welche Datei wozu gehört, merkt sich der
+/// Wird erneut in denselben Ordner exportiert, gleicht der Export ab: Geänderte
+/// Namen werden umbenannt, gelöschte Fotos verschwinden auch dort. Welche Datei wozu gehört, merkt sich der
 /// Export in `.bautagebuch-export.json`. Nur Dateien aus dieser Liste werden
 /// je gelöscht.
 class FotoExport {
-  FotoExport(this.ablage, String zielOrdner) : wurzel = p.join(zielOrdner, unterordner);
+  FotoExport(this.ablage, this.projekt, String zielOrdner)
+    : wurzel = p.join(zielOrdner, dateiname(projekt.name, ersatz: 'Projekt'));
 
-  static const unterordner = 'Bautagebuch-Fotos';
+  final ProjektInfo projekt;
   static const planDateiname = '_Plan mit Pins.jpg';
 
   /// Pinfarbe ohne Zustand (wie im PDF-Bericht).
   static const standardFarbe = 0xFF2E6B4F;
 
   final Ablage ablage;
+
+  /// Ordner des exportierten Projekts.
   final String wurzel;
 
   File get _liste => File(p.join(wurzel, '.bautagebuch-export.json'));
@@ -46,95 +49,86 @@ class FotoExport {
     final (alt, altSignaturen) = await _alteListe();
     final soll = <String, _Ziel>{};
 
-    final projekte = await ablage.projekte();
-    projekte.sort((a, b) => a.angelegtAm.compareTo(b.angelegtAm));
-    final projektNamen = <String>{};
-    for (final projekt in projekte) {
-      fortschritt?.call('Fotos von „${projekt.name}“ …');
-      final projektOrdner = _eindeutig(dateiname(projekt.name, ersatz: 'Projekt'), projektNamen);
-      final store = await ablage.oeffnen(projekt);
-      final pinZeilen = <List<Object?>>[];
-      final mangelZeilen = <List<Object?>>[];
-      try {
-        final planNamen = {'pins.csv', 'mängel.csv'};
-        for (final plan in [...await store.geschosse(), ProjektStore.ohnePlan]) {
-          final planOrdner = p.join(projektOrdner, _eindeutig(dateiname(plan.name, ersatz: 'Plan'), planNamen));
-          final pins = await store.pins(plan.id);
-          final ohne = plan.id == ProjektStore.ohnePlanId;
+    fortschritt?.call('Daten von „${projekt.name}“ …');
+    final store = await ablage.oeffnen(projekt);
+    final pinZeilen = <List<Object?>>[];
+    final mangelZeilen = <List<Object?>>[];
+    try {
+      final planNamen = {'pins.csv', 'mängel.csv'};
+      for (final plan in [...await store.geschosse(), ProjektStore.ohnePlan]) {
+        final planOrdner = _eindeutig(dateiname(plan.name, ersatz: 'Plan'), planNamen);
+        final pins = await store.pins(plan.id);
+        final ohne = plan.id == ProjektStore.ohnePlanId;
 
-          if (plan.planDatei != null && !ohne) {
-            final quelle = store.planPfad(plan);
-            final planPins = [
-              for (final pin in pins)
-                PlanPin(
-                  nummer: pin.nummer,
-                  x: pin.x,
-                  y: pin.y,
-                  richtung: pin.richtung,
-                  farbe: ablage.schlagworte.farbe(pin.zustand) ?? standardFarbe,
-                ),
-            ];
-            soll['planbild:${plan.id}'] = _Ziel.erzeugt(
-              p.join(planOrdner, planDateiname),
-              signatur: [plan.planDatei, ...planPins.map((x) => x.signatur)].join('|'),
-              quelle: quelle,
-              erzeugen: () async => planMitPinsZeichnen(await File(quelle).readAsBytes(), planPins),
-            );
+        if (plan.planDatei != null && !ohne) {
+          final quelle = store.planPfad(plan);
+          final planPins = [
+            for (final pin in pins)
+              PlanPin(
+                nummer: pin.nummer,
+                x: pin.x,
+                y: pin.y,
+                richtung: pin.richtung,
+                farbe: ablage.schlagworte.farbe(pin.zustand) ?? standardFarbe,
+              ),
+          ];
+          soll['planbild:${plan.id}'] = _Ziel.erzeugt(
+            p.join(planOrdner, planDateiname),
+            signatur: [plan.planDatei, ...planPins.map((x) => x.signatur)].join('|'),
+            quelle: quelle,
+            erzeugen: () async => planMitPinsZeichnen(await File(quelle).readAsBytes(), planPins),
+          );
+        }
+
+        final pinNamen = {planDateiname.toLowerCase()};
+        for (final pin in pins) {
+          final pinOrdner = p.join(planOrdner, _eindeutig(pinOrdnerName(pin), pinNamen));
+          final fotos = await store.fotos(pin.id);
+          final belegt = <String>{};
+          for (var i = 0; i < fotos.length; i++) {
+            final f = fotos[i];
+            final name = fotoName(pin, f, fotos.length > 1 ? i + 1 : null);
+            soll['foto:${f.id}'] = _Ziel.kopie(_freierPfad(p.join(pinOrdner, name), belegt), store.fotoPfad(f));
           }
-
-          final pinNamen = {planDateiname.toLowerCase()};
-          for (final pin in pins) {
-            final pinOrdner = p.join(planOrdner, _eindeutig(pinOrdnerName(pin), pinNamen));
-            final fotos = await store.fotos(pin.id);
-            final belegt = <String>{};
-            for (var i = 0; i < fotos.length; i++) {
-              final f = fotos[i];
-              final name = fotoName(pin, f, fotos.length > 1 ? i + 1 : null);
-              soll['foto:${f.id}'] = _Ziel.kopie(_freierPfad(p.join(pinOrdner, name), belegt), store.fotoPfad(f));
-            }
-            final maengel = await store.maengel(pin.id);
-            pinZeilen.add([
+          final maengel = await store.maengel(pin.id);
+          pinZeilen.add([
+            plan.name,
+            pin.nummer,
+            p.basename(pinOrdner),
+            pin.gewerk,
+            pin.bauteil,
+            pin.anlage,
+            pin.zustand,
+            pin.richtung?.round(),
+            pin.notiz.trim().isEmpty ? null : pin.notiz.trim(),
+            fotos.length,
+            pin.erstelltAm,
+            maengel.where((m) => !m.erledigt).length,
+            maengel.length,
+            if (ohne) ...[null, null] else ...[(pin.x * 1000).round() / 10, (pin.y * 1000).round() / 10],
+            p.join(p.basename(planOrdner), p.basename(pinOrdner)),
+          ]);
+          for (final m in maengel) {
+            mangelZeilen.add([
               plan.name,
               pin.nummer,
               p.basename(pinOrdner),
-              pin.gewerk,
-              pin.bauteil,
-              pin.anlage,
-              pin.zustand,
-              pin.richtung?.round(),
-              pin.notiz.trim().isEmpty ? null : pin.notiz.trim(),
-              fotos.length,
-              pin.erstelltAm,
-              maengel.where((m) => !m.erledigt).length,
-              maengel.length,
-              if (ohne) ...[null, null] else ...[(pin.x * 1000).round() / 10, (pin.y * 1000).round() / 10],
-              p.join(p.basename(planOrdner), p.basename(pinOrdner)),
+              m.titel,
+              m.beschreibung.isEmpty ? null : m.beschreibung,
+              m.zustaendig.isEmpty ? null : m.zustaendig,
+              m.frist == null ? null : datumText(m.frist!),
+              m.erledigt ? 'erledigt' : (m.ueberfaellig ? 'überfällig' : 'offen'),
+              m.erledigtAm == null ? null : datumText(m.erledigtAm!),
+              m.erstelltAm,
             ]);
-            for (final m in maengel) {
-              mangelZeilen.add([
-                plan.name,
-                pin.nummer,
-                p.basename(pinOrdner),
-                m.titel,
-                m.beschreibung.isEmpty ? null : m.beschreibung,
-                m.zustaendig.isEmpty ? null : m.zustaendig,
-                m.frist == null ? null : datumText(m.frist!),
-                m.erledigt ? 'erledigt' : (m.ueberfaellig ? 'überfällig' : 'offen'),
-                m.erledigtAm == null ? null : datumText(m.erledigtAm!),
-                m.erstelltAm,
-              ]);
-            }
           }
         }
-      } finally {
-        await store.schliessen();
       }
-      soll['pins:${projekt.id}'] = _Ziel.inhalt(p.join(projektOrdner, 'Pins.csv'), csvSchreiben(pinKopf, pinZeilen));
-      soll['maengel:${projekt.id}'] = _Ziel.inhalt(
-        p.join(projektOrdner, 'Mängel.csv'),
-        csvSchreiben(mangelKopf, mangelZeilen),
-      );
+    } finally {
+      await store.schliessen();
     }
+    soll['pins:${projekt.id}'] = _Ziel.inhalt('Pins.csv', csvSchreiben(pinKopf, pinZeilen));
+    soll['maengel:${projekt.id}'] = _Ziel.inhalt('Mängel.csv', csvSchreiben(mangelKopf, mangelZeilen));
 
     var geschrieben = 0;
     final neueListe = <String, String>{};
@@ -145,6 +139,7 @@ class FotoExport {
       final datei = File(p.join(wurzel, rel));
       if (await datei.exists()) await datei.delete();
     }
+    fortschritt?.call('Dateien schreiben …');
     for (final MapEntry(key: schluessel, value: z) in soll.entries) {
       final ziel = File(p.join(wurzel, z.rel));
       final quelle = z.quelle == null ? null : File(z.quelle!);
