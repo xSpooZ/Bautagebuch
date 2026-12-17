@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/ablage.dart';
@@ -96,12 +99,89 @@ class _ProjektSeiteState extends State<ProjektSeite> {
     }
   }
 
-  /// Lesbarer Foto-Ordner dieses Projekts aus dem Foto-Export, falls eingerichtet und vorhanden.
+  /// Ordner des letzten Foto-Exports dieses Projekts, falls vorhanden.
   Future<String?> _fotoOrdner() async {
     final export = widget.ablage.einstellungen.exportOrdner.value;
     if (export == null) return null;
-    final ordner = p.join(export, FotoExport.unterordner, FotoExport.dateiname(widget.projekt.name, ersatz: 'Projekt'));
+    final ordner = p.join(export, FotoExport.dateiname(widget.projekt.name, ersatz: 'Projekt'));
     return await Directory(ordner).exists() ? ordner : null;
+  }
+
+  /// Foto-Export auf Knopfdruck: Plan mit Pins, ein Ordner je Pin, Pins.csv und Mängel.csv.
+  /// PC: in einen gewählten Ordner. Handy: als ZIP zum Teilen oder Speichern.
+  Future<void> _fotoExport() async {
+    final android = Platform.isAndroid;
+    final String ziel;
+    if (android) {
+      ziel = p.join(Directory.systemTemp.path, 'foto-export');
+      final alt = Directory(ziel);
+      if (await alt.exists()) await alt.delete(recursive: true);
+    } else {
+      final uri = await FilePicker.pickDirectory(
+        dialogTitle: 'Zielordner für den Foto-Export wählen',
+        initialDirectory: widget.ablage.einstellungen.exportOrdner.value,
+      );
+      if (uri == null || !mounted) return;
+      ziel = uri.toFilePath(windows: Platform.isWindows);
+      await widget.ablage.einstellungen.exportOrdnerSetzen(ziel);
+    }
+    if (!mounted) return;
+
+    final status = ValueNotifier<String>('Export wird vorbereitet …');
+    final navigator = Navigator.of(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(width: 20),
+              Expanded(
+                child: ValueListenableBuilder<String>(valueListenable: status, builder: (_, t, _) => Text(t)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    String? fehler;
+    String? zip;
+    final export = FotoExport(widget.ablage, widget.projekt, ziel);
+    try {
+      await export.exportieren(fortschritt: (t) => status.value = t);
+      if (android) {
+        status.value = 'ZIP wird gepackt …';
+        await File(p.join(export.wurzel, '.bautagebuch-export.json')).delete();
+        zip = p.join(Directory.systemTemp.path, '${sichererDateiname(widget.projekt.name)} – Fotos ${heuteText()}.zip');
+        await ZipFileEncoder().zipDirectory(Directory(export.wurzel), filename: zip, level: 0);
+      }
+    } catch (e) {
+      fehler = '$e';
+    } finally {
+      navigator.pop();
+      status.dispose();
+    }
+    if (!mounted) return;
+    if (fehler != null) {
+      meldung(context, 'Foto-Export fehlgeschlagen: $fehler');
+    } else if (zip != null) {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(zip, mimeType: 'application/zip')],
+          title: p.basename(zip),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Foto-Export fertig: ${export.wurzel}'),
+          action: SnackBarAction(label: 'Ordner öffnen', onPressed: () => _ordnerZeigen(export.wurzel)),
+        ),
+      );
+    }
   }
 
   Future<void> _ordnerOeffnen() async {
@@ -119,7 +199,7 @@ class _ProjektSeiteState extends State<ProjektSeite> {
               child: const ListTile(
                 leading: Icon(Icons.photo_library_outlined),
                 title: Text('Fotos (lesbare Kopie)'),
-                subtitle: Text('Je Plan: Plan mit Pins, ein Ordner je Pin, Pins.csv'),
+                subtitle: Text('Letzter Foto-Export dieses Projekts'),
               ),
             ),
             SimpleDialogOption(
@@ -136,6 +216,10 @@ class _ProjektSeiteState extends State<ProjektSeite> {
       if (wahl == null) return;
       ziel = wahl;
     }
+    await _ordnerZeigen(ziel);
+  }
+
+  Future<void> _ordnerZeigen(String ziel) async {
     try {
       if (Platform.isWindows) {
         // explorer.exe meldet auch bei Erfolg oft Code 1, daher nur starten.
@@ -223,6 +307,11 @@ class _ProjektSeiteState extends State<ProjektSeite> {
               tooltip: 'Excel-Export (alle Pins und Mängel)',
               icon: const Icon(Icons.table_chart_outlined),
               onPressed: _excel,
+            ),
+            IconButton(
+              tooltip: 'Foto-Export (Plan mit Pins, Ordner je Pin, CSV)',
+              icon: const Icon(Icons.photo_library_outlined),
+              onPressed: _fotoExport,
             ),
             if (!Platform.isAndroid && !Platform.isIOS)
               IconButton(

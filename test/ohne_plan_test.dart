@@ -22,7 +22,8 @@ void main() {
     final tmp = await Directory.systemTemp.createTemp('ohneplan');
     final a = Ablage(p.join(tmp.path, 'a'));
     await a.init();
-    final s = await a.oeffnen(await a.projektAnlegen(name: 'Altbau'));
+    final info = await a.projektAnlegen(name: 'Altbau');
+    final s = await a.oeffnen(info);
     final plan = await s.geschossAnlegen('EG');
     await s.planSpeichern(plan.id, bytes: bild(400, 300, 50), endung: 'jpg', breite: 400, hoehe: 300);
     final aufPlan = await s.pinAnlegen(plan.id, x: 0.5, y: 0.5);
@@ -39,8 +40,8 @@ void main() {
     // Foto-Export legt einen Ordner „Ohne Plan“ an.
     final ziel = p.join(tmp.path, 'export');
     await Directory(ziel).create();
-    await FotoExport(a, ziel).exportieren();
-    expect(Directory(p.join(ziel, 'Bautagebuch-Fotos', 'Altbau', 'Ohne Plan')).listSync().length, 1);
+    await FotoExport(a, info, ziel).exportieren();
+    expect(Directory(p.join(ziel, 'Altbau', 'Ohne Plan')).listSync().length, 1);
 
     // Excel und Bericht laufen durch.
     expect((await excelExport(s)).length, greaterThan(1000));
