@@ -67,7 +67,7 @@ class EinstellungenSeite extends StatelessWidget {
             _OrdnerKachel(
               icon: Icons.photo_library_outlined,
               titel: 'Foto-Export',
-              erklaerung: 'Lesbare Kopie aller Fotos, sortiert nach Projekt, Plan und Pin.',
+              erklaerung: 'Lesbare Kopie: je Plan ein Bild mit den Pins, ein Ordner je Pin mit seinen Fotos, dazu Pins.csv und Mängel.csv mit allen Texten.',
               wert: einstellungen.exportOrdner,
               setzen: einstellungen.exportOrdnerSetzen,
             ),
